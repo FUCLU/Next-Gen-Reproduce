@@ -24,8 +24,8 @@ try:
     from rich.table import Table
 except ImportError:
     # Graceful fallback if rich is not yet installed in venv
-    print("[!] Installing 'rich' and 'kaggle' for beautiful UI output...")
-    subprocess.run([sys.executable, "-m", "pip", "install", "rich", "kaggle", "tqdm"], check=True)
+    print("[!] Installing 'rich', 'kaggle', 'six' for beautiful UI output...")
+    subprocess.run([sys.executable, "-m", "pip", "install", "rich", "kaggle", "six", "tqdm"], check=True)
     from rich.console import Console
     from rich.panel import Panel
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, DownloadColumn, TimeRemainingColumn
@@ -58,23 +58,79 @@ def save_config(cfg: dict):
 
 
 def get_kernel_id() -> str:
-    """Read kernel id from kernel-metadata.json, synchronized with config.json."""
+    """Read kernel id from kernel-metadata.json, dynamically synchronized with config.json."""
     cfg = load_config()
-    cfg_user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+    cfg_user = cfg.get("kaggle", {}).get("username", "luhngfuc").strip() or "luhngfuc"
     expected_id = f"{cfg_user}/nextgen-generator"
+
+    os.makedirs(NOTEBOOKS_DIR, exist_ok=True)
+    meta = {
+        "id": expected_id,
+        "title": "nextgen-generator",
+        "code_file": "kaggle_generator.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_tpu": False,
+        "enable_internet": True,
+        "dataset_sources": [],
+        "competition_sources": [],
+        "kernel_sources": [],
+        "model_sources": []
+    }
 
     if os.path.exists(METADATA_PATH):
         try:
             with open(METADATA_PATH, "r", encoding="utf-8") as f:
-                meta = json.load(f)
-            if meta.get("id") != expected_id:
-                meta["id"] = expected_id
-                with open(METADATA_PATH, "w", encoding="utf-8") as f:
-                    json.dump(meta, f, indent=2)
-            return meta.get("id", expected_id)
+                loaded = json.load(f)
+            loaded["id"] = expected_id
+            loaded["title"] = "nextgen-generator"
+            for b_field in ["is_private", "enable_gpu", "enable_tpu", "enable_internet"]:
+                if b_field in loaded and isinstance(loaded[b_field], str):
+                    loaded[b_field] = (loaded[b_field].lower() == "true")
+            meta.update(loaded)
+            meta["id"] = expected_id
+            meta["title"] = "nextgen-generator"
         except Exception:
             pass
+
+    meta["id"] = expected_id
+    with open(METADATA_PATH, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+
     return expected_id
+
+
+def get_kaggle_env(cfg: dict = None) -> dict:
+    """Ensure ~/.kaggle credentials exist and return os.environ supporting both New and Legacy Kaggle CLI."""
+    if cfg is None:
+        cfg = load_config()
+    env = os.environ.copy()
+    user = cfg.get("kaggle", {}).get("username", "")
+    key = cfg.get("kaggle", {}).get("key", "").strip()
+    if key:
+        env["KAGGLE_API_TOKEN"] = key
+        env["KAGGLE_KEY"] = key
+        if user:
+            env["KAGGLE_USERNAME"] = user
+        try:
+            k_dir = os.path.expanduser("~/.kaggle")
+            os.makedirs(k_dir, exist_ok=True)
+            # Legacy kaggle.json
+            if user:
+                k_file = os.path.join(k_dir, "kaggle.json")
+                with open(k_file, "w", encoding="utf-8") as f:
+                    json.dump({"username": user, "key": key}, f, indent=2)
+                os.chmod(k_file, 0o600)
+            # Modern Kaggle CLI access_token
+            token_file = os.path.join(k_dir, "access_token")
+            with open(token_file, "w", encoding="utf-8") as f:
+                f.write(key)
+            os.chmod(token_file, 0o600)
+        except Exception:
+            pass
+    return env
 
 
 def setup_auth(key: str, username: str = None):
@@ -128,12 +184,13 @@ def push_notebook():
     ))
 
     with console.status("[bold green]Uploading code and metadata to Kaggle...", spinner="dots"):
-        res = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True)
+        res = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=get_kaggle_env())
 
     if res.returncode == 0:
         console.print(f"[bold green]✔ Kernel pushed successfully![/]\n[dim]{res.stdout.strip()}[/]")
     else:
-        console.print(f"[bold red]✘ Failed to push kernel:[/] {res.stderr.strip()}", style="red")
+        err = res.stderr.strip() or res.stdout.strip() or f"Process exited with code {res.returncode}"
+        console.print(f"[bold red]✘ Failed to push kernel:[/] {err}", style="red")
         sys.exit(1)
 
 
@@ -154,8 +211,8 @@ def watch_kernel(kernel_id: str = None, poll_interval: int = 15):
         task = progress.add_task("[yellow]Querying initial status...", total=None)
 
         while True:
-            res = subprocess.run(["kaggle", "kernels", "status", kernel_id], capture_output=True, text=True)
-            status_text = res.stdout.strip() if res.returncode == 0 else "unknown"
+            res = subprocess.run(["kaggle", "kernels", "status", kernel_id], capture_output=True, text=True, env=get_kaggle_env())
+            status_text = res.stdout.strip() if res.returncode == 0 else (res.stderr.strip() or res.stdout.strip() or "unknown")
 
             # Parse status
             elapsed = round(time.time() - start_time)
@@ -190,10 +247,11 @@ def pull_results(kernel_id: str = None):
     ))
 
     with console.status("[bold green]Fetching artifacts from Kaggle...", spinner="arrow3"):
-        res = subprocess.run(["kaggle", "kernels", "output", kernel_id, "-p", VARIANTS_DIR], capture_output=True, text=True)
+        res = subprocess.run(["kaggle", "kernels", "output", kernel_id, "-p", VARIANTS_DIR], capture_output=True, text=True, env=get_kaggle_env())
 
     if res.returncode != 0:
-        console.print(f"[bold red]✘ Error downloading output:[/] {res.stderr.strip()}")
+        err = res.stderr.strip() or res.stdout.strip() or f"Process exited with code {res.returncode}"
+        console.print(f"[bold red]✘ Error downloading output:[/] {err}")
         sys.exit(1)
 
     console.print(f"[dim]{res.stdout.strip()}[/]")
@@ -244,7 +302,7 @@ def pull_dataset_checkpoint(dataset_id: str = "luhngfuc/nextgen-variants-checkpo
     ))
 
     with console.status("[bold green]Downloading checkpoint dataset...", spinner="dots"):
-        res = subprocess.run(["kaggle", "datasets", "download", "-d", dataset_id, "-p", VARIANTS_DIR, "--unzip"], capture_output=True, text=True)
+        res = subprocess.run(["kaggle", "datasets", "download", "-d", dataset_id, "-p", VARIANTS_DIR, "--unzip"], capture_output=True, text=True, env=get_kaggle_env())
 
     if res.returncode == 0:
         console.print(f"[bold green]✔ Checkpoint dataset downloaded and unzipped successfully![/]")

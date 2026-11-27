@@ -25,7 +25,7 @@ try:
     from rich.align import Align
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
 except ImportError:
-    subprocess.run([sys.executable, "-m", "pip", "install", "rich", "kaggle", "requests", "numpy", "pandas", "r2pipe", "tqdm"], check=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "rich", "kaggle", "six", "requests", "numpy", "pandas", "r2pipe", "tqdm"], check=True)
     from rich.console import Console
     from rich.panel import Panel
     from rich.table import Table
@@ -76,6 +76,82 @@ def save_config(cfg: dict):
     """Save configuration to config.json (ignored by git)."""
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
+
+
+def get_kaggle_env(cfg: dict = None) -> dict:
+    """Ensure ~/.kaggle credentials exist and return os.environ supporting both New and Legacy Kaggle CLI."""
+    if cfg is None:
+        cfg = load_config()
+    env = os.environ.copy()
+    user = cfg.get("kaggle", {}).get("username", "")
+    key = cfg.get("kaggle", {}).get("key", "").strip()
+    if key:
+        env["KAGGLE_API_TOKEN"] = key
+        env["KAGGLE_KEY"] = key
+        if user:
+            env["KAGGLE_USERNAME"] = user
+        try:
+            k_dir = os.path.expanduser("~/.kaggle")
+            os.makedirs(k_dir, exist_ok=True)
+            # Legacy kaggle.json
+            if user:
+                k_file = os.path.join(k_dir, "kaggle.json")
+                with open(k_file, "w", encoding="utf-8") as f:
+                    json.dump({"username": user, "key": key}, f, indent=2)
+                os.chmod(k_file, 0o600)
+            # Modern Kaggle CLI access_token
+            token_file = os.path.join(k_dir, "access_token")
+            with open(token_file, "w", encoding="utf-8") as f:
+                f.write(key)
+            os.chmod(token_file, 0o600)
+        except Exception:
+            pass
+    return env
+
+
+def sync_kernel_metadata(cfg: dict = None) -> str:
+    """Ensure kernel-metadata.json dynamically matches current Kaggle username and valid schema."""
+    if cfg is None:
+        cfg = load_config()
+    user = cfg.get("kaggle", {}).get("username", "").strip() or "luhngfuc"
+    kernel_id = f"{user}/nextgen-generator"
+
+    os.makedirs(NOTEBOOKS_DIR, exist_ok=True)
+    meta = {
+        "id": kernel_id,
+        "title": "nextgen-generator",
+        "code_file": "kaggle_generator.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_tpu": False,
+        "enable_internet": True,
+        "dataset_sources": [],
+        "competition_sources": [],
+        "kernel_sources": [],
+        "model_sources": []
+    }
+
+    if os.path.exists(KERNEL_META):
+        try:
+            with open(KERNEL_META, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            loaded["id"] = kernel_id
+            loaded["title"] = "nextgen-generator"
+            for b_field in ["is_private", "enable_gpu", "enable_tpu", "enable_internet"]:
+                if b_field in loaded and isinstance(loaded[b_field], str):
+                    loaded[b_field] = (loaded[b_field].lower() == "true")
+            meta.update(loaded)
+            meta["id"] = kernel_id
+            meta["title"] = "nextgen-generator"
+        except Exception:
+            pass
+
+    with open(KERNEL_META, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+
+    return kernel_id
 
 
 def render_header():
@@ -250,24 +326,10 @@ def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
 
         if k_key and k_key.lower() not in ["back", "b"]:
             cfg["kaggle"]["key"] = k_key.strip()
-            # Save ~/.kaggle/kaggle.json
-            k_dir = os.path.expanduser("~/.kaggle")
-            os.makedirs(k_dir, exist_ok=True)
-            k_file = os.path.join(k_dir, "kaggle.json")
-            with open(k_file, "w", encoding="utf-8") as f:
-                json.dump({"username": k_user, "key": k_key.strip()}, f, indent=2)
-            try:
-                os.chmod(k_file, 0o600)
-            except Exception:
-                pass
 
-        # Update kernel-metadata.json
-        if os.path.exists(KERNEL_META):
-            with open(KERNEL_META, "r", encoding="utf-8") as f:
-                km = json.load(f)
-            km["id"] = f"{k_user}/nextgen-generator"
-            with open(KERNEL_META, "w", encoding="utf-8") as f:
-                json.dump(km, f, indent=2)
+        # Save ~/.kaggle/kaggle.json & dynamically sync kernel-metadata.json
+        get_kaggle_env(cfg)
+        sync_kernel_metadata(cfg)
 
     else:
         console.print("\n[bold magenta]── Commercial LLM API Setup ─────────────────────────[/]")
@@ -387,7 +449,8 @@ def cmd_generate():
             cmd_auth(key=k_input)
             cfg = load_config()
 
-        kernel_id = f"{user}/nextgen-generator"
+        # Dynamically sync kernel-metadata.json with current Kaggle user
+        kernel_id = sync_kernel_metadata(cfg)
         summary_panel = (
             f"[bold cyan]Engine:[/] Kaggle GPU T4\n"
             f"[bold cyan]Kernel:[/] [yellow]{kernel_id}[/]\n"
@@ -402,11 +465,38 @@ def cmd_generate():
             console.print("[yellow]Cancelled.[/]")
             return
 
+        # Dynamically inject selected job targets into notebook if writable
+        try:
+            nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
+            if os.path.exists(nb_path):
+                with open(nb_path, "r", encoding="utf-8") as f:
+                    nb = json.load(f)
+                for cell in nb.get("cells", []):
+                    joined = "".join(cell.get("source", []))
+                    if "JOB_CONFIG = {" in joined:
+                        new_conf = (
+                            f'JOB_CONFIG = {{\n'
+                            f'    "targets": {json.dumps(selected_files)},\n'
+                            f'    "focuses": {json.dumps(selected_focuses)},\n'
+                            f'    "seeds": {json.dumps(seeds)},\n'
+                            f'    "model": {json.dumps(cfg.get("model", "qwen2.5-coder:7b"))}\n'
+                            f'}}\n'
+                        )
+                        subbed = re.sub(r'JOB_CONFIG\s*=\s*\{[^}]*\}', new_conf.strip(), joined, flags=re.DOTALL)
+                        cell["source"] = [l + "\n" for l in subbed.split("\n")][:-1] + [subbed.split("\n")[-1]]
+                        break
+                with open(nb_path, "w", encoding="utf-8") as f:
+                    json.dump(nb, f, indent=1)
+        except Exception:
+            pass
+
         # Push notebook
+        k_env = get_kaggle_env(cfg)
         with console.status("[bold green]Uploading notebook to Kaggle GPU...", spinner="dots"):
-            p = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True)
+            p = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=k_env)
         if p.returncode != 0:
-            console.print(f"[bold red]✘ Push failed:[/] {p.stderr.strip()}")
+            err_msg = p.stderr.strip() or p.stdout.strip() or f"Process exited with code {p.returncode}"
+            console.print(f"[bold red]✘ Push failed:[/] {err_msg}")
             return
         console.print("[bold green]✔ Notebook successfully queued on Kaggle GPU![/]")
 
@@ -420,8 +510,8 @@ def cmd_generate():
         ) as progress:
             task = progress.add_task("[yellow]Monitoring Kaggle GPU status...", total=None)
             while True:
-                res = subprocess.run(["kaggle", "kernels", "status", kernel_id], capture_output=True, text=True)
-                st = res.stdout.strip() if res.returncode == 0 else "unknown"
+                res = subprocess.run(["kaggle", "kernels", "status", kernel_id], capture_output=True, text=True, env=k_env)
+                st = res.stdout.strip() if res.returncode == 0 else (res.stderr.strip() or res.stdout.strip() or "unknown")
                 elapsed = round(time.time() - start_time)
                 mins, secs = divmod(elapsed, 60)
                 progress.update(task, description=f"[bold cyan]Status:[/] [bold yellow]{st}[/] [dim]| Elapsed: {mins}m {secs}s[/]")
