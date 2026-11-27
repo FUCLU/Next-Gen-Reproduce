@@ -1,6 +1,9 @@
 """
-llm_client.py: Handles prompting local/remote LLM (Ollama or API),
+llm_client.py: Handles prompting local/remote LLM (Ollama or Commercial APIs),
 extracting C code blocks, and saving variants with complete provenance logs.
+Supports:
+  - Ollama (Local or Kaggle GPU T4)
+  - Commercial APIs: OpenRouter, OpenAI, Anthropic, Google Gemini
 """
 import os
 import re
@@ -29,8 +32,8 @@ def generate_variant_ollama(
     temperature: float = 0.4,
     timeout: int = 300
 ) -> dict:
-    """Generate a single variant via Ollama API."""
-    focus_desc = FOCUS_STRATEGIES.get(focus_id, FOCUS_STRATEGIES["1"])
+    """Generate a single variant via Ollama API (Local or Kaggle)."""
+    focus_desc = FOCUS_STRATEGIES.get(str(focus_id), FOCUS_STRATEGIES.get("1", ""))
     prompt = PROMPT_TEMPLATE.format(focus=focus_desc, code=source_code)
     
     payload = {
@@ -57,7 +60,7 @@ def generate_variant_ollama(
             "transformed_code": code,
             "duration_seconds": duration,
             "model": model,
-            "focus": focus_id,
+            "focus": str(focus_id),
             "seed": seed,
             "temperature": temperature,
             "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
@@ -70,13 +73,135 @@ def generate_variant_ollama(
             "error": str(e),
             "duration_seconds": round(time.time() - t0, 2),
             "model": model,
-            "focus": focus_id,
+            "focus": str(focus_id),
+            "seed": seed
+        }
+
+
+def generate_variant_commercial(
+    source_code: str,
+    focus_id: str,
+    provider: str,
+    model: str,
+    api_key: str,
+    seed: int = 42,
+    temperature: float = 0.4,
+    timeout: int = 180
+) -> dict:
+    """
+    Generate a variant via Commercial LLM REST APIs:
+    - OpenRouter (openrouter.ai)
+    - OpenAI (api.openai.com)
+    - Anthropic (api.anthropic.com)
+    - Gemini (generativelanguage.googleapis.com)
+    """
+    focus_desc = FOCUS_STRATEGIES.get(str(focus_id), FOCUS_STRATEGIES.get("1", ""))
+    prompt = PROMPT_TEMPLATE.format(focus=focus_desc, code=source_code)
+    
+    provider = provider.lower()
+    t0 = time.time()
+    raw_text = ""
+
+    try:
+        if provider == "openrouter":
+            url = "https://openrouter.ai/api/v1/chat/completions"
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://github.com/FUCLU/Next-Gen-Reproduce-",
+                "X-Title": "Next-Gen Metamorphism Research"
+            }
+            payload = {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": temperature,
+                "seed": seed
+            }
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            raw_text = data["choices"][0]["message"]["content"]
+
+        elif provider == "openai":
+            url = "https://api.openai.com/v1/chat/completions"
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json"
+            }
+            payload = {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": temperature,
+                "seed": seed
+            }
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            raw_text = data["choices"][0]["message"]["content"]
+
+        elif provider == "anthropic":
+            url = "https://api.anthropic.com/v1/messages"
+            headers = {
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json"
+            }
+            payload = {
+                "model": model,
+                "max_tokens": 4096,
+                "temperature": temperature,
+                "messages": [{"role": "user", "content": prompt}]
+            }
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            raw_text = data["content"][0]["text"]
+
+        elif provider == "gemini":
+            # Direct Gemini REST endpoint
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            headers = {"Content-Type": "application/json"}
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": temperature}
+            }
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+
+        else:
+            raise ValueError(f"Unsupported provider: {provider}")
+
+        duration = round(time.time() - t0, 2)
+        code = extract_c_code(raw_text)
+
+        return {
+            "success": True,
+            "transformed_code": code,
+            "duration_seconds": duration,
+            "model": model,
+            "focus": str(focus_id),
+            "seed": seed,
+            "temperature": temperature,
+            "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+            "code_sha256": hashlib.sha256(code.encode()).hexdigest(),
+            "identical_to_source": (code.strip() == source_code.strip())
+        }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e),
+            "duration_seconds": round(time.time() - t0, 2),
+            "model": model,
+            "focus": str(focus_id),
             "seed": seed
         }
 
 
 def save_variant(variant_data: dict, source_name: str, variants_dir: str):
-    """Save variant code to file and append to metadata.jsonl."""
+    """Save variant code to file and append provenance entry to metadata.jsonl."""
     os.makedirs(variants_dir, exist_ok=True)
     if not variant_data.get("success"):
         return None
@@ -95,9 +220,9 @@ def save_variant(variant_data: dict, source_name: str, variants_dir: str):
         "focus": variant_data["focus"],
         "seed": variant_data["seed"],
         "duration_seconds": variant_data["duration_seconds"],
-        "identical_to_source": variant_data["identical_to_source"],
-        "prompt_sha256": variant_data["prompt_sha256"],
-        "code_sha256": variant_data["code_sha256"]
+        "identical_to_source": variant_data.get("identical_to_source", False),
+        "prompt_sha256": variant_data.get("prompt_sha256", ""),
+        "code_sha256": variant_data.get("code_sha256", "")
     }
 
     meta_log = os.path.join(variants_dir, "metadata.jsonl")

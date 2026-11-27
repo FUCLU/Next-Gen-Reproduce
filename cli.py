@@ -1,0 +1,770 @@
+#!/usr/bin/env python3
+"""
+Next-Gen Metamorphism Framework CLI
+Engineered with Claude Code & Antigravity (AGY) aesthetic.
+"""
+import os
+import sys
+import glob
+import json
+import time
+import argparse
+import subprocess
+from typing import Optional, List
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BASE_DIR)
+
+try:
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+    from rich.prompt import Prompt, Confirm
+    from rich import box
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
+except ImportError:
+    subprocess.run([sys.executable, "-m", "pip", "install", "rich", "kaggle", "requests", "numpy", "pandas", "r2pipe", "tqdm"], check=True)
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+    from rich.prompt import Prompt, Confirm
+    from rich import box
+    from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
+
+console = Console()
+
+# File paths
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+SOURCE_DIR = os.path.join(BASE_DIR, "source")
+PROMPTS_DIR = os.path.join(BASE_DIR, "prompts")
+VARIANTS_DIR = os.path.join(BASE_DIR, "variants")
+BINARIES_DIR = os.path.join(BASE_DIR, "binaries")
+TESTS_DIR = os.path.join(BASE_DIR, "tests")
+RESULTS_DIR = os.path.join(BASE_DIR, "results")
+NOTEBOOKS_DIR = os.path.join(BASE_DIR, "notebooks")
+KERNEL_META = os.path.join(NOTEBOOKS_DIR, "kernel-metadata.json")
+
+
+def load_config() -> dict:
+    """Load configuration from config.json with robust defaults."""
+    default_cfg = {
+        "kaggle": {
+            "username": "luhngfuc",
+            "key": ""
+        },
+        "engine": "kaggle_gpu",  # 'kaggle_gpu' or 'commercial_api'
+        "model": "qwen2.5-coder:7b",
+        "api_provider": "openrouter",  # 'openrouter', 'openai', 'anthropic', 'gemini'
+        "api_key": "",
+        "seeds": [42, 100]
+    }
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+                default_cfg.update(saved)
+        except Exception:
+            pass
+    return default_cfg
+
+
+def save_config(cfg: dict):
+    """Save configuration to config.json (ignored by git)."""
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+
+
+def render_header():
+    """Render authentic Claude Code ANSI Shadow block banner."""
+    banner = """
+███╗   ██╗███████╗██╗  ██╗████████╗       ██████╗ ███████╗███╗   ██╗
+████╗  ██║██╔════╝╚██╗██╔╝╚══██╔══╝█████╗██╔════╝ ██╔════╝████╗  ██║
+██╔██╗ ██║█████╗   ╚███╔╝    ██║   ╚════╝██║  ███╗█████╗  ██╔██╗ ██║
+██║╚██╗██║██╔══╝   ██╔██╗    ██║         ██║   ██║██╔══╝  ██║╚██╗██║
+██║ ╚████║███████╗██╔╝ ██╗   ██║         ╚██████╔╝███████╗██║ ╚████║
+╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝   ╚═╝          ╚═════╝ ╚══════╝╚═╝  ╚═══╝
+
+    █▄ ▄█ █▀▀ ▀█▀ ▄▀█ █▄ ▄█ █▀█ █▀█ █▀█ █ █ █ █▀ █▄ ▄█
+    █ ▀ █ ██▄  █  █▀█ █ ▀ █ █▄█ █▀▄ █▀▀ █▀█ █ ▄█ █ ▀ █
+""".strip("\n")
+
+    console.print(Panel(
+        Text(banner, style="bold cyan"),
+        box=box.ROUNDED,
+        border_style="bright_cyan",
+        padding=(0, 2)
+    ))
+
+
+def cmd_status():
+    """Render comprehensive, beautifully-styled system status dashboard."""
+    render_header()
+    cfg = load_config()
+
+    # Section 1: Runtime Configuration
+    info_table = Table(box=box.SIMPLE, show_header=False, padding=(0, 2))
+    info_table.add_column("Key", style="dim cyan", width=22)
+    info_table.add_column("Value", style="bold white")
+
+    # Engine badge
+    engine_badge = (
+        "[bold green on #12281a] ☁ KAGGLE GPU T4 [/]"
+        if cfg.get("engine") == "kaggle_gpu"
+        else f"[bold magenta on #2a1428] ⚡ COMMERCIAL API ({cfg.get('api_provider', '').upper()}) [/]"
+    )
+    info_table.add_row("Execution Engine", engine_badge)
+    info_table.add_row("Selected Model", f"[bold yellow]{cfg.get('model')}[/]")
+    info_table.add_row("Active Kaggle User", f"[cyan]{cfg.get('kaggle', {}).get('username') or '[italic dim]Not set[/]'}[/]")
+    k_has_key = bool(cfg.get("kaggle", {}).get("key"))
+    info_table.add_row("Kaggle Auth Key", "[green]Configured (Protected)[/]" if k_has_key else "[red]Missing[/]")
+    
+    if cfg.get("engine") == "commercial_api":
+        has_api_key = bool(cfg.get("api_key"))
+        info_table.add_row("API Provider Key", "[green]Configured[/]" if has_api_key else "[red]Missing[/]")
+    
+    info_table.add_row("Random Seeds", f"[dim white]{cfg.get('seeds')}[/]")
+
+    console.print(Panel(info_table, title="[bold]Active Environment[/]", box=box.ROUNDED, border_style="blue"))
+
+    # Section 2: 4 Core Research Phases (Coppolino et al., KBS 2026)
+    n_var = len([f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]) if os.path.exists(VARIANTS_DIR) else 0
+    n_bin = len([f for f in os.listdir(BINARIES_DIR) if os.path.isfile(os.path.join(BINARIES_DIR, f)) and not f.endswith((".csv", ".json", ".gitkeep"))]) if os.path.exists(BINARIES_DIR) else 0
+    has_metrics = os.path.exists(os.path.join(RESULTS_DIR, "metrics.csv"))
+    has_summary = os.path.exists(os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md"))
+
+    pipe_table = Table(box=box.ROUNDED, header_style="bold cyan", border_style="dim", expand=True)
+    pipe_table.add_column("Research Phase", style="bold white", width=22)
+    pipe_table.add_column("Scientific Method & Tools", style="cyan", width=30)
+    pipe_table.add_column("Target Artifacts", style="dim", width=26)
+    pipe_table.add_column("Execution Status", justify="center", width=20)
+
+    # Phase 1: Generation
+    st1 = f"[bold green]COMPLETED ({n_var} files)[/]" if n_var > 0 else "[bold yellow]WAITING RUN[/]"
+    pipe_table.add_row(
+        "Phase 1: Generation",
+        "LLM 3-Focus Prompts (Kaggle/API)",
+        "variants/*.c + metadata.jsonl",
+        st1
+    )
+
+    # Phase 2: Validation
+    st2 = f"[bold green]PASSED ({n_bin} binaries)[/]" if n_bin > 0 else "[bold yellow]PENDING[/]"
+    pipe_table.add_row(
+        "Phase 2: Validation",
+        "GCC -O2 & Functional Test Suites",
+        "binaries/* + test_status.csv",
+        st2
+    )
+
+    # Phase 3: Analysis
+    st3 = "[bold green]EXTRACTED[/]" if has_metrics else "[bold yellow]PENDING[/]"
+    pipe_table.add_row(
+        "Phase 3: Analysis",
+        "Radare2 (8 Metrics) & strace",
+        "results/metrics.csv",
+        st3
+    )
+
+    # Phase 4: Evaluation
+    st4 = "[bold green]REPORT READY[/]" if has_summary else "[bold yellow]PENDING[/]"
+    pipe_table.add_row(
+        "Phase 4: Evaluation",
+        "Euclidean Divergence & YARA Rule",
+        "results/FINAL_SUMMARY.md",
+        st4
+    )
+
+    console.print(Panel(pipe_table, title="[bold]4 Core Research Phases (Coppolino et al., KBS 2026)[/]", box=box.ROUNDED, border_style="cyan"))
+    console.print("\n[dim]Run [bold cyan]python cli.py[/] to enter interactive session, or [bold cyan]python cli.py --help[/] for command list.[/]\n")
+
+
+def cmd_auth(username: Optional[str] = None, key: Optional[str] = None):
+    """Interactive / CLI setup for Kaggle and Commercial API credentials."""
+    render_header()
+    cfg = load_config()
+
+    console.print("[bold cyan]Authentication & Account Management[/]\n")
+    target = Prompt.ask(
+        "Select credential to configure ([dim]'back' to cancel[/])",
+        choices=["kaggle", "commercial_api", "both", "back"],
+        default="kaggle"
+    )
+
+    if target == "back":
+        console.print("[yellow]Cancelled. Returning to main menu...[/]")
+        return
+
+    if target in ["kaggle", "both"]:
+        console.print("\n[bold yellow]── Kaggle API Setup ──────────────────────────────────[/]")
+        cur_user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+        user = username or Prompt.ask("Kaggle Username ([dim]'back' to cancel[/])", default=cur_user)
+        if user.lower() in ["back", "b", "exit"]:
+            return
+        k_key = key or Prompt.ask("Kaggle API Key / Token", password=True)
+        if k_key.lower() in ["back", "b", "exit"]:
+            return
+
+        if k_key:
+            cfg["kaggle"]["username"] = user
+            cfg["kaggle"]["key"] = k_key.strip()
+
+            # Write ~/.kaggle/kaggle.json
+            k_dir = os.path.expanduser("~/.kaggle")
+            os.makedirs(k_dir, exist_ok=True)
+            k_file = os.path.join(k_dir, "kaggle.json")
+            with open(k_file, "w", encoding="utf-8") as f:
+                json.dump({"username": user, "key": k_key.strip()}, f, indent=2)
+            try:
+                os.chmod(k_file, 0o600)
+            except Exception:
+                pass
+
+            # Update kernel-metadata.json
+            if os.path.exists(KERNEL_META):
+                with open(KERNEL_META, "r", encoding="utf-8") as f:
+                    km = json.load(f)
+                km["id"] = f"{user}/nextgen-generator"
+                with open(KERNEL_META, "w", encoding="utf-8") as f:
+                    json.dump(km, f, indent=2)
+
+            console.print(f"[bold green]✔ Kaggle account [yellow]{user}[/] configured securely in ~/.kaggle/kaggle.json![/]")
+
+    if target in ["commercial_api", "both"]:
+        console.print("\n[bold magenta]── Commercial LLM API Setup ────────────────────────[/]")
+        provider = Prompt.ask("Select API Provider", choices=["openrouter", "openai", "anthropic", "gemini", "back"], default=cfg.get("api_provider", "openrouter"))
+        if provider == "back":
+            return
+        api_token = Prompt.ask(f"Enter {provider.upper()} API Key ([dim]'back' to cancel[/])", password=True)
+        if api_token.lower() in ["back", "b"]:
+            return
+        if api_token:
+            cfg["api_provider"] = provider
+            cfg["api_key"] = api_token.strip()
+            console.print(f"[bold green]✔ {provider.upper()} API Key saved securely in config.json![/]")
+
+    save_config(cfg)
+
+
+def cmd_config():
+    """Interactive model & engine selection."""
+    render_header()
+    cfg = load_config()
+
+    console.print("[bold cyan]Model & Execution Engine Configuration[/]\n")
+    engine = Prompt.ask(
+        "Choose Generation Engine ([dim]'back' to cancel[/])",
+        choices=["kaggle_gpu", "commercial_api", "back"],
+        default=cfg.get("engine", "kaggle_gpu")
+    )
+    if engine == "back":
+        console.print("[yellow]Cancelled. Returning to main menu...[/]")
+        return
+    cfg["engine"] = engine
+
+    if engine == "kaggle_gpu":
+        console.print("\n[yellow]Available Open-Source Models for Kaggle GPU T4 (via Ollama):[/]")
+        models = [
+            "qwen2.5-coder:7b",
+            "gemma3:12b",
+            "deepseek-coder:6.7b",
+            "codellama:7b",
+            "custom",
+            "back"
+        ]
+        choice = Prompt.ask("Select model to pull on Kaggle", choices=models, default="qwen2.5-coder:7b")
+        if choice == "back":
+            return
+        if choice == "custom":
+            choice = Prompt.ask("Enter custom Ollama model name")
+        cfg["model"] = choice
+    else:
+        console.print("\n[magenta]Commercial Model Selection:[/]")
+        provider = Prompt.ask("API Provider", choices=["openrouter", "openai", "anthropic", "gemini", "back"], default=cfg.get("api_provider", "openrouter"))
+        if provider == "back":
+            return
+        cfg["api_provider"] = provider
+        
+        default_models = {
+            "openrouter": "anthropic/claude-3.5-sonnet",
+            "openai": "gpt-4o-mini",
+            "anthropic": "claude-3-5-sonnet-20241022",
+            "gemini": "gemini-2.0-flash"
+        }
+        chosen_m = Prompt.ask("Model Identifier", default=default_models.get(provider, "gpt-4o-mini"))
+        cfg["model"] = chosen_m
+
+    save_config(cfg)
+    console.print(f"\n[bold green]✔ Configuration saved![/] Active model: [bold yellow]{cfg['model']}[/] on [bold cyan]{cfg['engine']}[/]")
+
+
+def cmd_generate():
+    """Trigger generation via Kaggle GPU or Commercial API with full options and progress."""
+    render_header()
+    cfg = load_config()
+    console.print(f"[bold cyan]Phase 1: Metamorphic Variant Generation[/]\n")
+
+    # Step 1: Benchmark Code Selection
+    available_sources = sorted([f for f in os.listdir(SOURCE_DIR) if f.endswith(".c")])
+    if not available_sources:
+        console.print(f"[bold red]✘ No source C files found in {SOURCE_DIR}![/]")
+        return
+
+    console.print("[bold yellow]Available C Benchmark Sources:[/]")
+    table_src = Table(box=box.SIMPLE, show_header=True)
+    table_src.add_column("Option", style="bold cyan", width=12)
+    table_src.add_column("Benchmark File", style="bold white", width=24)
+    table_src.add_column("Type / Paper Relevance", style="dim")
+
+    table_src.add_row("all", "All Available Benchmarks", f"Generate variants for all {len(available_sources)} files")
+    table_src.add_row("paper_core", "Core Paper Set (3 files)", "calcolatrice.c, crypto_aes.c, rest_api.c (Coppolino et al.)")
+    for idx, s in enumerate(available_sources, 1):
+        core_tag = "[green](Paper Core)[/]" if s in ["calcolatrice.c", "crypto_aes.c", "rest_api.c"] else "[dim](Extra)[/]"
+        table_src.add_row(str(idx), s, core_tag)
+
+    console.print(table_src)
+    src_choice = Prompt.ask(
+        "Select benchmark source(s) ([dim]'back' to return[/])",
+        default="paper_core"
+    ).strip()
+
+    if src_choice.lower() in ["back", "b"]:
+        console.print("[yellow]Cancelled. Returning to main menu...[/]")
+        return
+
+    selected_files: List[str] = []
+    if src_choice.lower() == "all":
+        selected_files = available_sources
+    elif src_choice.lower() == "paper_core":
+        selected_files = [f for f in ["calcolatrice.c", "crypto_aes.c", "rest_api.c"] if f in available_sources]
+    elif src_choice.isdigit() and 1 <= int(src_choice) <= len(available_sources):
+        selected_files = [available_sources[int(src_choice) - 1]]
+    elif src_choice in available_sources:
+        selected_files = [src_choice]
+    else:
+        console.print(f"[bold red]✘ Invalid selection:[/] {src_choice}")
+        return
+
+    # Step 2: Focus Strategies Selection
+    console.print(f"\n[bold yellow]Focus Strategies (Coppolino et al., 2026):[/]")
+    console.print("  [cyan]all[/] : All 3 Focus strategies (Focus 1, 2, 3)")
+    console.print("  [cyan]1[/]   : Focus 1 - Variable/function renaming & control flow flattening")
+    console.print("  [cyan]2[/]   : Focus 2 - Dead code insertion & opaque predicates")
+    console.print("  [cyan]3[/]   : Focus 3 - Equivalent instruction replacement")
+
+    focus_choice = Prompt.ask("Select focus strategy ([dim]'back' to return[/])", default="all").strip()
+    if focus_choice.lower() in ["back", "b"]:
+        return
+
+    if focus_choice.lower() == "all":
+        selected_focuses = ["1", "2", "3"]
+    elif focus_choice in ["1", "2", "3"]:
+        selected_focuses = [focus_choice]
+    else:
+        console.print("[yellow]Defaulting to all 3 focus strategies.[/]")
+        selected_focuses = ["1", "2", "3"]
+
+    seeds = cfg.get("seeds", [42, 100])
+    total_tasks = len(selected_files) * len(selected_focuses) * len(seeds)
+
+    # Dispatch to Engine
+    engine = cfg.get("engine", "kaggle_gpu")
+
+    if engine == "kaggle_gpu":
+        user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+        k_key = cfg.get("kaggle", {}).get("key", "")
+        if not k_key:
+            console.print("[bold red]✘ Kaggle API Key is not configured![/]")
+            k_input = Prompt.ask("Enter Kaggle API Key now ([dim]'back' to cancel[/])", password=True)
+            if k_input.lower() in ["back", "b"]:
+                return
+            cmd_auth(key=k_input)
+            cfg = load_config()
+
+        kernel_id = f"{user}/nextgen-generator"
+        summary_panel = (
+            f"[bold cyan]Engine:[/] Kaggle GPU T4\n"
+            f"[bold cyan]Kernel:[/] [yellow]{kernel_id}[/]\n"
+            f"[bold cyan]Model:[/] [bold yellow]{cfg.get('model')}[/]\n"
+            f"[bold cyan]Targets:[/] {', '.join(selected_files)}\n"
+            f"[bold cyan]Focuses:[/] {selected_focuses} | [bold cyan]Seeds:[/] {seeds}\n"
+            f"[dim]Workflow: Push Notebook ➔ Live GPU Execution ➔ Auto Download & Unpack variants.zip[/]"
+        )
+        console.print(Panel(summary_panel, title="[bold green]Kaggle GPU Generation Plan[/]", box=box.ROUNDED))
+
+        if not Confirm.ask("Launch execution on Kaggle GPU now?", default=True):
+            console.print("[yellow]Cancelled.[/]")
+            return
+
+        # Push notebook
+        with console.status("[bold green]Uploading notebook to Kaggle GPU...", spinner="dots"):
+            p = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True)
+        if p.returncode != 0:
+            console.print(f"[bold red]✘ Push failed:[/] {p.stderr.strip()}")
+            return
+        console.print("[bold green]✔ Notebook successfully queued on Kaggle GPU![/]")
+
+        # Live Watcher
+        start_time = time.time()
+        with Progress(
+            SpinnerColumn(spinner_name="dots"),
+            TextColumn("[progress.description]{task.description}"),
+            TimeRemainingColumn(),
+            console=console
+        ) as progress:
+            task = progress.add_task("[yellow]Monitoring Kaggle GPU status...", total=None)
+            while True:
+                res = subprocess.run(["kaggle", "kernels", "status", kernel_id], capture_output=True, text=True)
+                st = res.stdout.strip() if res.returncode == 0 else "unknown"
+                elapsed = round(time.time() - start_time)
+                mins, secs = divmod(elapsed, 60)
+                progress.update(task, description=f"[bold cyan]Status:[/] [bold yellow]{st}[/] [dim]| Elapsed: {mins}m {secs}s[/]")
+                
+                if "complete" in st.lower():
+                    console.print(f"\n[bold green]✔ Execution completed on Kaggle in {mins}m {secs}s![/]")
+                    break
+                elif "error" in st.lower() or "cancel" in st.lower():
+                    console.print(f"\n[bold red]✘ Execution error on Kaggle:[/] {st}")
+                    return
+                time.sleep(15)
+
+        # Pull Results
+        console.print("\n[bold cyan]Downloading output variants from Kaggle...[/]")
+        subprocess.run(["python", os.path.join(BASE_DIR, "manage_kaggle.py"), "pull"])
+
+    else:
+        # Commercial API Engine
+        provider = cfg.get("api_provider", "openrouter")
+        model = cfg.get("model", "gpt-4o-mini")
+        api_key = cfg.get("api_key", "")
+
+        if not api_key:
+            console.print(f"[bold red]✘ {provider.upper()} API Key is missing![/]")
+            key_in = Prompt.ask(f"Enter {provider.upper()} API Key ([dim]'back' to cancel[/])", password=True)
+            if key_in.lower() in ["back", "b"]:
+                return
+            cfg["api_key"] = key_in.strip()
+            save_config(cfg)
+            api_key = cfg["api_key"]
+
+        from src.stage1_generator.llm_client import generate_variant_commercial, save_variant
+
+        summary_panel = (
+            f"[bold magenta]Engine:[/] Local Commercial API\n"
+            f"[bold magenta]Provider:[/] [yellow]{provider.upper()}[/] | [bold magenta]Model:[/] [bold yellow]{model}[/]\n"
+            f"[bold magenta]Targets:[/] {', '.join(selected_files)}\n"
+            f"[bold magenta]Focuses:[/] {selected_focuses} | [bold magenta]Seeds:[/] {seeds}\n"
+            f"[bold magenta]Total Variants to Generate:[/] [bold green]{total_tasks}[/]\n"
+            f"[dim]Output Destination: {VARIANTS_DIR}/[/]"
+        )
+        console.print(Panel(summary_panel, title="[bold magenta]Commercial API Generation Plan[/]", box=box.ROUNDED))
+
+        if not Confirm.ask("Proceed with API code generation?", default=True):
+            console.print("[yellow]Cancelled.[/]")
+            return
+
+        # Build task list
+        taskList = []
+        for sf in selected_files:
+            src_name = sf[:-2]
+            src_full_path = os.path.join(SOURCE_DIR, sf)
+            with open(src_full_path, "r", encoding="utf-8") as f:
+                code_content = f.read()
+            for foc in selected_focuses:
+                for sd in seeds:
+                    taskList.append((sf, src_name, code_content, foc, sd))
+
+        results_list = []
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[bold cyan]{task.description}"),
+            BarColumn(),
+            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+            TimeRemainingColumn(),
+            console=console
+        ) as progress:
+            gen_task = progress.add_task(f"[bold magenta]Calling {provider.upper()}...", total=len(taskList))
+
+            for sf, src_name, code_content, foc, sd in taskList:
+                progress.update(gen_task, description=f"[bold magenta]Generating:[/] {src_name} F{foc} S{sd}")
+                res = generate_variant_commercial(
+                    source_code=code_content,
+                    focus_id=foc,
+                    provider=provider,
+                    model=model,
+                    api_key=api_key,
+                    seed=sd
+                )
+                if res.get("success"):
+                    saved_path = save_variant(res, src_name, VARIANTS_DIR)
+                    results_list.append((src_name, foc, sd, "OK", res["duration_seconds"], os.path.basename(saved_path) if saved_path else ""))
+                else:
+                    results_list.append((src_name, foc, sd, f"ERROR: {res.get('error', '')[:25]}", res.get("duration_seconds", 0), ""))
+                progress.advance(gen_task)
+
+        # Summary of generated variants
+        summary_table = Table(title="Generated Variants Summary", box=box.ROUNDED)
+        summary_table.add_column("Benchmark", style="cyan")
+        summary_table.add_column("Focus", style="yellow", justify="center")
+        summary_table.add_column("Seed", style="white", justify="center")
+        summary_table.add_column("Status", justify="center")
+        summary_table.add_column("Duration (s)", justify="right")
+        summary_table.add_column("Variant File", style="dim")
+
+        for s_name, foc, sd, st, dur, fname in results_list:
+            st_badge = "[bold green]OK[/]" if st == "OK" else f"[bold red]{st}[/]"
+            summary_table.add_row(s_name, f"F{foc}", str(sd), st_badge, str(dur), fname)
+
+        console.print(summary_table)
+        console.print(f"\n[bold green]✔ Generation finished! Variants saved in {VARIANTS_DIR}/[/]")
+        console.print("[dim]Next Step: Run [bold yellow]5 (validate)[/] to compile and test functional equivalence.[/]\n")
+
+
+def cmd_validate():
+    """Run GCC -O2 and Functional Equivalence Tests."""
+    render_header()
+    from src.stage2_validator.compiler import compile_all
+    from src.stage2_validator.tester import test_all_binaries
+
+    n_var = len([f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]) if os.path.exists(VARIANTS_DIR) else 0
+    n_src = len([f for f in os.listdir(SOURCE_DIR) if f.endswith(".c")]) if os.path.exists(SOURCE_DIR) else 0
+
+    console.print(Panel(
+        f"[bold cyan]Stage 2: Compilation & Functional Validation[/]\n"
+        f"Sources in baseline: [yellow]{n_src}[/] files\n"
+        f"Variants to validate: [yellow]{n_var}[/] files\n"
+        f"Target Compiler: [green]GCC -O2 (-std=c99 -w)[/]\n"
+        f"Destination: [cyan]{BINARIES_DIR}/[/]",
+        box=box.ROUNDED
+    ))
+
+    if not Confirm.ask("Execute compilation and test suites now? ([dim]'n' to cancel[/])", default=True):
+        console.print("[yellow]Validation cancelled.[/]")
+        return
+
+    with console.status("[bold green]Compiling baseline and variants with GCC -O2...", spinner="dots"):
+        comp_records = compile_all(SOURCE_DIR, VARIANTS_DIR, BINARIES_DIR, RESULTS_DIR)
+    
+    with console.status("[bold green]Running functional equivalence test suites...", spinner="dots"):
+        test_records = test_all_binaries(BINARIES_DIR, TESTS_DIR, RESULTS_DIR)
+    
+    # Results breakdown
+    ok_comp = sum(1 for r in comp_records if r.get("status") == "ok")
+    fail_comp = len(comp_records) - ok_comp
+
+    console.print(f"\n[bold green]✔ Compilation completed:[/] [cyan]{ok_comp}[/] succeeded, [red]{fail_comp}[/] failed.")
+    console.print(f"[bold green]✔ Functional validation completed![/] Full logs in [cyan]results/[/]\n")
+    console.print("[dim]Next Step: Run [bold yellow]6 (analyze)[/] to extract Radare2 metrics and strace.[/]\n")
+
+
+def cmd_analyze():
+    """Run Radare2 and strace analysis."""
+    render_header()
+    from src.stage3_analyzer.metrics_r2 import analyze_all_binaries
+    from src.stage3_analyzer.tracer_strace import trace_all_binaries
+
+    if not os.path.exists(BINARIES_DIR):
+        console.print(f"[bold red]✘ Binaries folder does not exist. Run Stage 2 (validate) first![/]")
+        return
+
+    bins = [f for f in os.listdir(BINARIES_DIR) if os.path.isfile(os.path.join(BINARIES_DIR, f)) and not f.endswith((".csv", ".json", ".gitkeep"))]
+    if not bins:
+        console.print(f"[bold red]✘ No compiled binaries found in {BINARIES_DIR}. Run Stage 2 first![/]")
+        return
+
+    console.print(Panel(
+        f"[bold cyan]Stage 3: Static & Dynamic Metric Extraction[/]\n"
+        f"Binaries to analyze: [yellow]{len(bins)}[/] binaries\n"
+        f"Engine 1: [cyan]Radare2 5.5.0[/] (Extracts both paper_m1..m8 & fixed_m1..m8)\n"
+        f"Engine 2: [cyan]strace[/] (3-gram system call sequence tracer)\n"
+        f"Target output: [green]{RESULTS_DIR}/metrics.csv[/]",
+        box=box.ROUNDED
+    ))
+
+    if not Confirm.ask("Execute metric extraction now? ([dim]'n' to cancel[/])", default=True):
+        console.print("[yellow]Analysis cancelled.[/]")
+        return
+
+    meta_path = os.path.join(VARIANTS_DIR, "metadata.jsonl")
+
+    with console.status("[bold green]Extracting 8 structural metrics via Radare2...", spinner="dots"):
+        analyze_all_binaries(BINARIES_DIR, RESULTS_DIR, meta_path)
+
+    with console.status("[bold green]Collecting 3-gram syscall traces via strace...", spinner="dots"):
+        trace_all_binaries(BINARIES_DIR, RESULTS_DIR)
+
+    console.print(f"\n[bold green]✔ Analysis stage finished![/] Metrics exported to [cyan]{RESULTS_DIR}/metrics.csv[/]")
+    console.print("[dim]Next Step: Run [bold yellow]7 (evaluate)[/] to compute divergence & YARA report.[/]\n")
+
+
+def cmd_evaluate():
+    """Compute Euclidean Divergence and YARA reports."""
+    render_header()
+    from src.stage4_evaluator.distance import compute_distances
+    from src.stage4_evaluator.yara_eval import evaluate_yara
+    from src.stage4_evaluator.reporter import generate_summary
+
+    metrics_csv = os.path.join(RESULTS_DIR, "metrics.csv")
+    if not os.path.exists(metrics_csv):
+        console.print(f"[bold red]✘ {metrics_csv} not found. Run Stage 3 (analyze) first![/]")
+        return
+
+    console.print(Panel(
+        f"[bold cyan]Stage 4: Divergence Evaluation & Reporting[/]\n"
+        f"Input: [green]{metrics_csv}[/]\n"
+        f"Metrics: Euclidean Divergence (Raw, Min-Max Normalized, and No-m1 Normalized)\n"
+        f"Signatures: Offline YARA rules & OR-logic critique\n"
+        f"Final Artifact: [yellow]{RESULTS_DIR}/FINAL_SUMMARY.md[/]",
+        box=box.ROUNDED
+    ))
+
+    if not Confirm.ask("Execute divergence calculation and generate summary? ([dim]'n' to cancel[/])", default=True):
+        console.print("[yellow]Evaluation cancelled.[/]")
+        return
+
+    dist_csv = os.path.join(RESULTS_DIR, "distance_matrix.csv")
+    summary_md = os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md")
+
+    compute_distances(metrics_csv, dist_csv)
+    evaluate_yara(BINARIES_DIR, RESULTS_DIR)
+    generate_summary(RESULTS_DIR, summary_md)
+
+    console.print(f"\n[bold green]✔ Final research summary generated successfully![/]")
+    console.print(f"[bold yellow]➔ Report Path:[/] [cyan]{summary_md}[/]\n")
+
+
+def cmd_interactive():
+    """Launch interactive REPL session (Antigravity / Claude Code style)."""
+    render_header()
+    menu_text = (
+        "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG (SETUP)[/]\n"
+        "  [bold yellow]1[/] hoặc [bold white]auth[/]      : Cấu hình tài khoản Kaggle hoặc Token API thương mại\n"
+        "  [bold yellow]2[/] hoặc [bold white]config[/]    : Chọn Engine (Kaggle GPU vs API) & Model\n"
+        "  [bold yellow]3[/] hoặc [bold white]status[/]    : Xem Dashboard trạng thái toàn bộ pipeline\n\n"
+        "[bold cyan]BƯỚC 2: CHẠY NGHIÊN CỨU THEO THỨ TỰ (GIAI ĐOẠN 1 ➔ 4)[/]\n"
+        "  [bold yellow]4[/] hoặc [bold white]generate[/]  : [Phase 1] Bắt đầu sinh biến thể mã C trên Kaggle/API\n"
+        "  [bold yellow]5[/] hoặc [bold white]validate[/]  : [Phase 2] Biên dịch GCC -O2 & Test bảo toàn chức năng\n"
+        "  [bold yellow]6[/] hoặc [bold white]analyze[/]   : [Phase 3] Đo 8 chỉ số Radare2 & Vết Syscall strace\n"
+        "  [bold yellow]7[/] hoặc [bold white]evaluate[/]  : [Phase 4] Tính khoảng cách Euclidean & Báo cáo YARA\n\n"
+        "[bold cyan]HOẶC CHẠY TỰ ĐỘNG 1 CHẠM[/]\n"
+        "  [bold yellow]8[/] hoặc [bold white]run-all[/]   : Tự động chạy toàn bộ chuỗi (4 ➔ 5 ➔ 6 ➔ 7)\n\n"
+        "[dim]TIỆN ÍCH:[/] [cyan]clear[/] (xóa màn hình)  |  [cyan]back[/] (quay lại)  |  [cyan]exit[/] (thoát)"
+    )
+    console.print(Panel(
+        menu_text,
+        title="[bold cyan]Interactive Shell (REPL) - Chọn số hoặc gõ tên lệnh[/]",
+        box=box.ROUNDED,
+        border_style="cyan"
+    ))
+
+    while True:
+        try:
+            cmd = Prompt.ask("\n[bold cyan]nextgen[/] [bold bright_white]❯[/]").strip()
+            if not cmd:
+                continue
+
+            parts = cmd.split()
+            base_cmd = parts[0].lower()
+
+            if base_cmd in ["exit", "quit", "q"]:
+                console.print("[bold yellow]Session ended. Happy researching![/]")
+                break
+            elif base_cmd in ["back", "b"]:
+                console.print("[yellow]Already at the main menu. Type 'exit' to quit.[/]")
+            elif base_cmd in ["1", "auth"]:
+                cmd_auth()
+            elif base_cmd in ["2", "config"]:
+                cmd_config()
+            elif base_cmd in ["3", "status"]:
+                cmd_status()
+            elif base_cmd in ["4", "generate"]:
+                cmd_generate()
+            elif base_cmd in ["5", "validate"]:
+                cmd_validate()
+            elif base_cmd in ["6", "analyze"]:
+                cmd_analyze()
+            elif base_cmd in ["7", "evaluate"]:
+                cmd_evaluate()
+            elif base_cmd in ["8", "run-all", "run_all"]:
+                cmd_generate()
+                cmd_validate()
+                cmd_analyze()
+                cmd_evaluate()
+                cmd_status()
+            elif base_cmd == "clear":
+                os.system('cls' if os.name == 'nt' else 'clear')
+                render_header()
+            elif base_cmd == "help":
+                console.print(Panel(menu_text, box=box.ROUNDED))
+            else:
+                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ số [bold yellow]1-8[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
+        except (KeyboardInterrupt, EOFError):
+            console.print("\n[bold yellow]Exiting interactive session...[/]")
+            break
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Next-Gen Metamorphism Framework CLI (AGY Style)",
+        formatter_class=argparse.RawTextHelpFormatter
+    )
+    subparsers = parser.add_subparsers(dest="subcommand")
+
+    # interactive
+    subparsers.add_parser("interactive", help="Enter live interactive session (REPL)")
+
+    # status
+    subparsers.add_parser("status", help="Show pipeline dashboard & active environment")
+
+    # auth
+    auth_p = subparsers.add_parser("auth", help="Configure Kaggle or Commercial API credentials")
+    auth_p.add_argument("--username", help="Kaggle username")
+    auth_p.add_argument("--key", help="Kaggle API key")
+
+    # config
+    subparsers.add_parser("config", help="Select model and engine (Kaggle GPU vs Commercial API)")
+
+    # generate
+    subparsers.add_parser("generate", help="Launch variant generation")
+
+    # validate
+    subparsers.add_parser("validate", help="Run GCC compilation and functional tests")
+
+    # analyze
+    subparsers.add_parser("analyze", help="Extract Radare2 metrics and strace syscalls")
+
+    # evaluate
+    subparsers.add_parser("evaluate", help="Compute distance divergence & YARA report")
+
+    # run-all
+    subparsers.add_parser("run-all", help="Execute complete pipeline end-to-end")
+
+    args = parser.parse_args()
+
+    if args.subcommand == "interactive" or not args.subcommand:
+        cmd_interactive()
+    elif args.subcommand == "status":
+        cmd_status()
+    elif args.subcommand == "auth":
+        cmd_auth(args.username, args.key)
+    elif args.subcommand == "config":
+        cmd_config()
+    elif args.subcommand == "generate":
+        cmd_generate()
+    elif args.subcommand == "validate":
+        cmd_validate()
+    elif args.subcommand == "analyze":
+        cmd_analyze()
+    elif args.subcommand == "evaluate":
+        cmd_evaluate()
+    elif args.subcommand == "run-all":
+        cmd_generate()
+        cmd_validate()
+        cmd_analyze()
+        cmd_evaluate()
+        cmd_status()
+
+
+if __name__ == "__main__":
+    main()

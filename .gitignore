@@ -4,9 +4,17 @@ venv/
 __pycache__/
 *.pyc
 
+# Sensitive Config & Credentials (NEVER COMMIT)
+kaggle.json
+config.json
+.env
+*.token
+secrets/
+
 # Runtime & Generated Data
 variants/*.c
 variants/*.jsonl
+variants/*.zip
 !variants/.gitkeep
 
 binaries/*
