@@ -502,7 +502,7 @@ def cmd_generate():
         kaggle_url = f"https://www.kaggle.com/code/{user}/nextgen-generator"
         inst_text = (
             f"[bold green]1.[/] Mở notebook trên Kaggle: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
-            f"   [dim](Hoặc tạo Notebook mới trên Kaggle và import từ GitHub: https://github.com/FUCLU/Next-Gen-Reproduce-)[/]\n"
+            f"   [dim](Hoặc tạo Notebook mới trên Kaggle và import từ GitHub: https://github.com/FUCLU/Next-Gen-Reproduce)[/]\n"
             f"[bold green]2.[/] Trong Settings (cột phải): Chọn [bold yellow]Accelerator: GPU T4[/] và bật [bold yellow]Internet: On[/]\n"
             f"[bold green]3.[/] Bấm [bold white]Run All[/] để thực thi sinh biến thể trên Kaggle GPU\n"
             f"[bold green]4.[/] Khi hoàn tất, quay lại đây nhấn [bold yellow]Enter[/] (hoặc gõ [bold yellow]pull[/]) để tải biến thể về máy!"
