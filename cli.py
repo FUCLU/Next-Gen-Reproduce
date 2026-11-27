@@ -452,53 +452,73 @@ def cmd_generate():
         )
         console.print(Panel(summary_panel, title="[bold green]Phase 1: Metamorphic Variant Generation[/]", box=box.ROUNDED))
 
-        # 1. Dynamically inject selected job targets into notebook if writable
+        # 1. Tự động đóng gói lại mã nguồn C và Prompt mới nhất vào Notebook
         try:
             nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
             if os.path.exists(nb_path):
+                latest_sources = {}
+                for f in sorted(glob.glob(os.path.join(SOURCE_DIR, "*.c"))):
+                    with open(f, "r", encoding="utf-8") as sf:
+                        latest_sources[os.path.basename(f)] = sf.read()
+                latest_prompts = {}
+                for f in sorted(glob.glob(os.path.join(PROMPTS_DIR, "*.txt"))):
+                    with open(f, "r", encoding="utf-8") as pf:
+                        latest_prompts[os.path.basename(f)] = pf.read()
+
                 with open(nb_path, "r", encoding="utf-8") as f:
                     nb = json.load(f)
+
                 for cell in nb.get("cells", []):
                     joined = "".join(cell.get("source", []))
-                    if "JOB_CONFIG = {" in joined:
-                        new_conf = (
-                            f'JOB_CONFIG = {{\n'
-                            f'    "targets": {json.dumps(selected_files)},\n'
-                            f'    "focuses": {json.dumps(selected_focuses)},\n'
-                            f'    "seeds": {json.dumps(seeds)},\n'
-                            f'    "model": {json.dumps(cfg.get("model", "qwen2.5-coder:7b"))}\n'
-                            f'}}\n'
-                        )
-                        subbed = re.sub(r'JOB_CONFIG\s*=\s*\{[^}]*\}', new_conf.strip(), joined, flags=re.DOTALL)
-                        cell["source"] = [l + "\n" for l in subbed.split("\n")][:-1] + [subbed.split("\n")[-1]]
+                    if "PAYLOAD = {" in joined or "JOB_CONFIG = {" in joined:
+                        payload_data = {"sources": latest_sources, "prompts": latest_prompts}
+                        joined = re.sub(r'PAYLOAD\s*=\s*\{.*?\n\}\n', f'PAYLOAD = {json.dumps(payload_data, indent=2)}\n\n', joined, flags=re.DOTALL)
+                        job_data = {
+                            "targets": selected_files,
+                            "focuses": selected_focuses,
+                            "seeds": seeds,
+                            "model": cfg.get("model", "qwen2.5-coder:7b")
+                        }
+                        joined = re.sub(r'JOB_CONFIG\s*=\s*\{.*?\n\}\n', f'JOB_CONFIG = {json.dumps(job_data, indent=2)}\n\n', joined, flags=re.DOTALL)
+                        cell["source"] = [l + "\n" for l in joined.split("\n")][:-1] + [joined.split("\n")[-1]]
                         break
+
                 with open(nb_path, "w", encoding="utf-8") as f:
                     json.dump(nb, f, indent=1)
         except Exception:
             pass
 
-        # 2. Check and confirm Git upload
-        console.print("\n[bold cyan]── Kiểm tra & Xác nhận đồng bộ GitHub ──────────────────[/]")
+        # 2. Tự động commit và đẩy mọi thay đổi lên GitHub
+        console.print("\n[bold cyan]── Tự động đồng bộ lên GitHub & Kaggle GPU ─────────────[/]")
         try:
             git_st = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True)
-            has_changes = bool(git_st.stdout.strip())
-            if has_changes:
-                console.print("[yellow]Phát hiện mã nguồn / notebook có thay đổi chưa được đẩy lên GitHub.[/]")
-                if Confirm.ask("Tự động commit và đẩy (git push) lên GitHub ngay bây giờ?", default=True):
-                    with console.status("[bold green]Đang đẩy code lên GitHub...", spinner="dots"):
-                        subprocess.run(["git", "add", "."], check=True)
-                        subprocess.run(["git", "commit", "-m", f"Prepare benchmark targets: {', '.join(selected_files)}"], check=False)
-                        p_push = subprocess.run(["git", "push"], capture_output=True, text=True)
-                    if p_push.returncode == 0:
-                        console.print("[bold green]✔ Đã đẩy toàn bộ mã nguồn lên GitHub thành công![/]")
-                    else:
-                        console.print(f"[yellow]Thông báo Git:[/] {p_push.stderr.strip() or p_push.stdout.strip()}")
+            if git_st.stdout.strip():
+                with console.status("[bold green]Phát hiện thay đổi, đang tự động đẩy lên GitHub...", spinner="dots"):
+                    subprocess.run(["git", "add", "."], check=True)
+                    subprocess.run(["git", "commit", "-m", f"Auto-sync: update benchmarks ({', '.join(selected_files)}) and Kaggle notebook"], check=False)
+                    p_push = subprocess.run(["git", "push"], capture_output=True, text=True)
+                if p_push.returncode == 0:
+                    console.print("[bold green]✔ Đã tự động đẩy các thay đổi mới nhất lên GitHub![/]")
+                else:
+                    console.print(f"[dim yellow]Lưu ý git push: {p_push.stderr.strip() or p_push.stdout.strip()}[/]")
             else:
-                console.print("[bold green]✔ GitHub repository đã ở trạng thái mới nhất![/]")
+                console.print("[bold green]✔ Mã nguồn trên GitHub đã ở trạng thái mới nhất![/]")
         except Exception as e:
             console.print(f"[dim yellow]Kiểm tra Git: {e}[/]")
 
-        # 3. Direct guide for Kaggle
+        # 3. Tự động đẩy notebook mới nhất lên Kaggle GPU
+        k_env = get_kaggle_env(cfg)
+        with console.status("[bold green]Đang tự động đẩy notebook mới nhất lên Kaggle GPU...", spinner="dots"):
+            p = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=k_env)
+        if p.returncode == 0:
+            console.print("[bold green]✔ Đã tự động đẩy notebook mới nhất lên Kaggle GPU thành công![/]")
+            if p.stdout.strip():
+                console.print(f"[dim]{p.stdout.strip()}[/]")
+        else:
+            err_msg = p.stderr.strip() or p.stdout.strip()
+            console.print(f"[yellow]Thông báo Kaggle push:[/] {err_msg}")
+
+        # 4. Direct guide for Kaggle
         kaggle_url = f"https://www.kaggle.com/code/{user}/nextgen-generator"
         inst_text = (
             f"[bold green]1.[/] Mở notebook trên Kaggle: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"

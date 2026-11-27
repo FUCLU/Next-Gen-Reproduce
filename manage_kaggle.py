@@ -96,8 +96,11 @@ def get_kernel_id() -> str:
             pass
 
     meta["id"] = expected_id
-    with open(METADATA_PATH, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
+    try:
+        with open(METADATA_PATH, "w", encoding="utf-8") as f:
+            json.dump(meta, f, indent=2)
+    except Exception:
+        pass
 
     return expected_id
 
