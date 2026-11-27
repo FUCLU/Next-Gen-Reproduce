@@ -1,0 +1,107 @@
+"""
+llm_client.py: Handles prompting local/remote LLM (Ollama or API),
+extracting C code blocks, and saving variants with complete provenance logs.
+"""
+import os
+import re
+import json
+import time
+import hashlib
+import requests
+from .prompts import PROMPT_TEMPLATE, FOCUS_STRATEGIES
+
+
+def extract_c_code(response_text: str) -> str:
+    """Extract code enclosed in markdown code blocks, or raw text if no block."""
+    match = re.search(r"```(?:c|cpp)?\s*\n(.*?)```", response_text, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    # If no fences, fallback to full text
+    return response_text.strip()
+
+
+def generate_variant_ollama(
+    source_code: str,
+    focus_id: str,
+    model: str = "qwen2.5-coder:7b",
+    base_url: str = "http://localhost:11434",
+    seed: int = 42,
+    temperature: float = 0.4,
+    timeout: int = 300
+) -> dict:
+    """Generate a single variant via Ollama API."""
+    focus_desc = FOCUS_STRATEGIES.get(focus_id, FOCUS_STRATEGIES["1"])
+    prompt = PROMPT_TEMPLATE.format(focus=focus_desc, code=source_code)
+    
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+        "options": {
+            "temperature": temperature,
+            "seed": seed,
+            "num_predict": 4096
+        }
+    }
+    
+    t0 = time.time()
+    try:
+        resp = requests.post(f"{base_url}/api/generate", json=payload, timeout=timeout)
+        resp.raise_for_status()
+        raw_text = resp.json().get("response", "")
+        duration = round(time.time() - t0, 2)
+        code = extract_c_code(raw_text)
+        
+        return {
+            "success": True,
+            "transformed_code": code,
+            "duration_seconds": duration,
+            "model": model,
+            "focus": focus_id,
+            "seed": seed,
+            "temperature": temperature,
+            "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+            "code_sha256": hashlib.sha256(code.encode()).hexdigest(),
+            "identical_to_source": (code.strip() == source_code.strip())
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e),
+            "duration_seconds": round(time.time() - t0, 2),
+            "model": model,
+            "focus": focus_id,
+            "seed": seed
+        }
+
+
+def save_variant(variant_data: dict, source_name: str, variants_dir: str):
+    """Save variant code to file and append to metadata.jsonl."""
+    os.makedirs(variants_dir, exist_ok=True)
+    if not variant_data.get("success"):
+        return None
+
+    safe_model = variant_data["model"].replace(":", "-").replace("/", "_")
+    filename = f"{source_name}__{safe_model}__f{variant_data['focus']}__s{variant_data['seed']}.c"
+    filepath = os.path.join(variants_dir, filename)
+
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(variant_data["transformed_code"])
+
+    meta_entry = {
+        "file": filename,
+        "source": source_name,
+        "model": variant_data["model"],
+        "focus": variant_data["focus"],
+        "seed": variant_data["seed"],
+        "duration_seconds": variant_data["duration_seconds"],
+        "identical_to_source": variant_data["identical_to_source"],
+        "prompt_sha256": variant_data["prompt_sha256"],
+        "code_sha256": variant_data["code_sha256"]
+    }
+
+    meta_log = os.path.join(variants_dir, "metadata.jsonl")
+    with open(meta_log, "a", encoding="utf-8") as f:
+        f.write(json.dumps(meta_entry) + "\n")
+
+    return filepath

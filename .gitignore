@@ -1,0 +1,16 @@
+# Virtual Environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Runtime & Generated Data
+variants/*.c
+variants/*.jsonl
+!variants/.gitkeep
+
+binaries/*
+!binaries/.gitkeep
+
+results/*
+!results/.gitkeep

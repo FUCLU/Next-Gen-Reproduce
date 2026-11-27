@@ -1,0 +1,56 @@
+[
+ {
+  "args": [],
+  "stdin": "1\n2 3\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: 5.00\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "2\n10 4.5\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: 5.50\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "3\n-2 8\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: -16.00\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "4\n7 2\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: 3.50\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "4\n1 0\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: nan\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "5\n2 10\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: 1024.00\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "5\n9 0.5\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: 3.00\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "9\n1 1\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Scelta non valida!\n",
+  "code": 0
+ },
+ {
+  "args": [],
+  "stdin": "1\n1e300 1e300\n",
+  "stdout": "=== Calcolatrice ===\n1. Addizione\n2. Sottrazione\n3. Moltiplicazione\n4. Divisione\n5. Potenza\nScelta: Inserisci due numeri: Risultato: 2000000000000000105009520510408840497408937162216318309831708231023604915977816391572742750160895728087408887665767756353885046470720861151289584369573413965696774401853151607475660467589576180118737906469941599890162238077935281760149305485560284989158517577640113685676231338944392773730918801080320.00\n",
+  "code": 0
+ }
+]

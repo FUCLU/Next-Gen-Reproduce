@@ -1,0 +1,8 @@
+[
+ {
+  "args": [],
+  "stdin": "",
+  "stdout": "Fibonacci(10) = 55\nPrime numbers: 2 7 13 17 \nSorted array: 5 11 12 22 25 64 90 \nMax value: 90\nReversed: dlroW olleH\nFactorial(6) = 720\n",
+  "code": 0
+ }
+]

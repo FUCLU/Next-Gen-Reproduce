@@ -1,0 +1,11 @@
+Transform this C code with {focus} while keeping EXACT same output:
+
+{code}
+
+Requirements:
+- Identical output and behavior
+- Different variable names
+- Different loop types
+- Compilable C code
+
+Transformed code:
