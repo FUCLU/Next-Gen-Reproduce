@@ -1,8 +1,14 @@
 {
-  "github_username": "YOUR_GITHUB_USERNAME",
-  "github_repo": "Next-Gen",
-  "kaggle_username": "YOUR_KAGGLE_USERNAME",
-  "kaggle_key": "YOUR_KAGGLE_API_KEY",
-  "default_model": "qwen2.5-coder:7b",
-  "seeds": [42, 100]
+  "kaggle": {
+    "username": "YOUR_KAGGLE_USERNAME",
+    "key": "YOUR_KAGGLE_API_KEY"
+  },
+  "engine": "kaggle_gpu",
+  "model": "qwen2.5-coder:7b",
+  "api_provider": "openrouter",
+  "api_key": "YOUR_API_KEY",
+  "seeds": [
+    42,
+    100
+  ]
 }

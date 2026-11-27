@@ -22,6 +22,7 @@ try:
     from rich.text import Text
     from rich.prompt import Prompt, Confirm
     from rich import box
+    from rich.align import Align
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
 except ImportError:
     subprocess.run([sys.executable, "-m", "pip", "install", "rich", "kaggle", "requests", "numpy", "pandas", "r2pipe", "tqdm"], check=True)
@@ -31,6 +32,7 @@ except ImportError:
     from rich.text import Text
     from rich.prompt import Prompt, Confirm
     from rich import box
+    from rich.align import Align
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
 
 console = Console()
@@ -77,7 +79,7 @@ def save_config(cfg: dict):
 
 
 def render_header():
-    """Render authentic Claude Code ANSI Shadow block banner."""
+    """Render authentic Claude Code ANSI Shadow block banner centered."""
     banner = """
 ███╗   ██╗███████╗██╗  ██╗████████╗       ██████╗ ███████╗███╗   ██╗
 ████╗  ██║██╔════╝╚██╗██╔╝╚══██╔══╝█████╗██╔════╝ ██╔════╝████╗  ██║
@@ -86,12 +88,14 @@ def render_header():
 ██║ ╚████║███████╗██╔╝ ██╗   ██║         ╚██████╔╝███████╗██║ ╚████║
 ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝   ╚═╝          ╚═════╝ ╚══════╝╚═╝  ╚═══╝
 
-    █▄ ▄█ █▀▀ ▀█▀ ▄▀█ █▄ ▄█ █▀█ █▀█ █▀█ █ █ █ █▀ █▄ ▄█
-    █ ▀ █ ██▄  █  █▀█ █ ▀ █ █▄█ █▀▄ █▀▀ █▀█ █ ▄█ █ ▀ █
+█▄ ▄█ █▀▀ ▀█▀ ▄▀█ █▄ ▄█ █▀█ █▀█ █▀█ █ █ █ █▀ █▄ ▄█
+█ ▀ █ ██▄  █  █▀█ █ ▀ █ █▄█ █▀▄ █▀▀ █▀█ █ ▄█ █ ▀ █
 """.strip("\n")
 
+    rendered_banner = Text(banner, justify="center", style="bold cyan")
     console.print(Panel(
-        Text(banner, style="bold cyan"),
+        Align.center(rendered_banner),
+        subtitle="[dim cyan]LLM-Driven Knowledge-Based Malware Evasion Framework (KBS 2026)[/]",
         box=box.ROUNDED,
         border_style="bright_cyan",
         padding=(0, 2)

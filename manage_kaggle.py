@@ -37,20 +37,51 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NOTEBOOKS_DIR = os.path.join(BASE_DIR, "notebooks")
 VARIANTS_DIR = os.path.join(BASE_DIR, "variants")
 METADATA_PATH = os.path.join(NOTEBOOKS_DIR, "kernel-metadata.json")
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+
+
+def load_config() -> dict:
+    """Load configuration from config.json."""
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+def save_config(cfg: dict):
+    """Save configuration to config.json."""
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
 
 
 def get_kernel_id() -> str:
-    """Read kernel id from kernel-metadata.json."""
-    if not os.path.exists(METADATA_PATH):
-        console.print("[bold red]Error:[/] notebooks/kernel-metadata.json not found!", style="red")
-        sys.exit(1)
-    with open(METADATA_PATH, "r", encoding="utf-8") as f:
-        meta = json.load(f)
-    return meta.get("id", "")
+    """Read kernel id from kernel-metadata.json, synchronized with config.json."""
+    cfg = load_config()
+    cfg_user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+    expected_id = f"{cfg_user}/nextgen-generator"
+
+    if os.path.exists(METADATA_PATH):
+        try:
+            with open(METADATA_PATH, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+            if meta.get("id") != expected_id:
+                meta["id"] = expected_id
+                with open(METADATA_PATH, "w", encoding="utf-8") as f:
+                    json.dump(meta, f, indent=2)
+            return meta.get("id", expected_id)
+        except Exception:
+            pass
+    return expected_id
 
 
-def setup_auth(key: str, username: str = "luhngfuc"):
-    """Write ~/.kaggle/kaggle.json securely with chmod 600."""
+def setup_auth(key: str, username: str = None):
+    """Write ~/.kaggle/kaggle.json and synchronize config.json."""
+    cfg = load_config()
+    username = username or cfg.get("kaggle", {}).get("username", "luhngfuc")
+
     kaggle_dir = os.path.expanduser("~/.kaggle")
     os.makedirs(kaggle_dir, exist_ok=True)
     json_path = os.path.join(kaggle_dir, "kaggle.json")
@@ -64,6 +95,16 @@ def setup_auth(key: str, username: str = "luhngfuc"):
         os.chmod(json_path, 0o600)
     except Exception:
         pass
+
+    # Synchronize config.json
+    if "kaggle" not in cfg:
+        cfg["kaggle"] = {}
+    cfg["kaggle"]["username"] = username
+    cfg["kaggle"]["key"] = key.strip()
+    save_config(cfg)
+
+    # Synchronize kernel-metadata.json
+    get_kernel_id()
 
     console.print(Panel(
         f"[bold green]✔ Kaggle credentials saved securely![/]\n"
