@@ -183,91 +183,43 @@ def cmd_status():
     console.print("\n[dim]Run [bold cyan]python cli.py[/] to enter interactive session, or [bold cyan]python cli.py --help[/] for command list.[/]\n")
 
 
-def cmd_auth(username: Optional[str] = None, key: Optional[str] = None):
-    """Interactive / CLI setup for Kaggle and Commercial API credentials."""
+def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
+    """Unified configuration for Engine (Kaggle GPU vs Commercial API), Model, and Credentials."""
     render_header()
     cfg = load_config()
 
-    console.print("[bold cyan]Authentication & Account Management[/]\n")
-    target = Prompt.ask(
-        "Select credential to configure ([dim]'back' to cancel[/])",
-        choices=["kaggle", "commercial_api", "both", "back"],
-        default="kaggle"
-    )
+    console.print("[bold cyan]Cấu Hình Môi Trường & Xác Thực (Environment & Credentials Setup)[/]\n")
+    
+    cur_engine = cfg.get("engine", "kaggle_gpu")
+    cur_model = cfg.get("model", "qwen2.5-coder:7b")
+    cur_k_user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+    has_k_key = bool(cfg.get("kaggle", {}).get("key"))
+    cur_provider = cfg.get("api_provider", "openrouter")
+    has_api_key = bool(cfg.get("api_key"))
 
-    if target == "back":
-        console.print("[yellow]Cancelled. Returning to main menu...[/]")
-        return
+    summary_tbl = Table(box=box.SIMPLE, show_header=False)
+    summary_tbl.add_column("Key", style="dim cyan", width=20)
+    summary_tbl.add_column("Value", style="bold white")
+    summary_tbl.add_row("Current Engine", f"[bold green]{cur_engine}[/]")
+    summary_tbl.add_row("Current Model", f"[bold yellow]{cur_model}[/]")
+    if cur_engine == "kaggle_gpu":
+        summary_tbl.add_row("Kaggle User", f"{cur_k_user} ({'[green]Key Configured[/]' if has_k_key else '[red]Key Missing[/]'})")
+    else:
+        summary_tbl.add_row("API Provider", f"{cur_provider.upper()} ({'[green]Key Configured[/]' if has_api_key else '[red]Key Missing[/]'})")
+    console.print(Panel(summary_tbl, title="[bold]Hiện trạng môi trường[/]", box=box.ROUNDED, border_style="dim"))
 
-    if target in ["kaggle", "both"]:
-        console.print("\n[bold yellow]── Kaggle API Setup ──────────────────────────────────[/]")
-        cur_user = cfg.get("kaggle", {}).get("username", "luhngfuc")
-        user = username or Prompt.ask("Kaggle Username ([dim]'back' to cancel[/])", default=cur_user)
-        if user.lower() in ["back", "b", "exit"]:
-            return
-        k_key = key or Prompt.ask("Kaggle API Key / Token", password=True)
-        if k_key.lower() in ["back", "b", "exit"]:
-            return
-
-        if k_key:
-            cfg["kaggle"]["username"] = user
-            cfg["kaggle"]["key"] = k_key.strip()
-
-            # Write ~/.kaggle/kaggle.json
-            k_dir = os.path.expanduser("~/.kaggle")
-            os.makedirs(k_dir, exist_ok=True)
-            k_file = os.path.join(k_dir, "kaggle.json")
-            with open(k_file, "w", encoding="utf-8") as f:
-                json.dump({"username": user, "key": k_key.strip()}, f, indent=2)
-            try:
-                os.chmod(k_file, 0o600)
-            except Exception:
-                pass
-
-            # Update kernel-metadata.json
-            if os.path.exists(KERNEL_META):
-                with open(KERNEL_META, "r", encoding="utf-8") as f:
-                    km = json.load(f)
-                km["id"] = f"{user}/nextgen-generator"
-                with open(KERNEL_META, "w", encoding="utf-8") as f:
-                    json.dump(km, f, indent=2)
-
-            console.print(f"[bold green]✔ Kaggle account [yellow]{user}[/] configured securely in ~/.kaggle/kaggle.json![/]")
-
-    if target in ["commercial_api", "both"]:
-        console.print("\n[bold magenta]── Commercial LLM API Setup ────────────────────────[/]")
-        provider = Prompt.ask("Select API Provider", choices=["openrouter", "openai", "anthropic", "gemini", "back"], default=cfg.get("api_provider", "openrouter"))
-        if provider == "back":
-            return
-        api_token = Prompt.ask(f"Enter {provider.upper()} API Key ([dim]'back' to cancel[/])", password=True)
-        if api_token.lower() in ["back", "b"]:
-            return
-        if api_token:
-            cfg["api_provider"] = provider
-            cfg["api_key"] = api_token.strip()
-            console.print(f"[bold green]✔ {provider.upper()} API Key saved securely in config.json![/]")
-
-    save_config(cfg)
-
-
-def cmd_config():
-    """Interactive model & engine selection."""
-    render_header()
-    cfg = load_config()
-
-    console.print("[bold cyan]Model & Execution Engine Configuration[/]\n")
     engine = Prompt.ask(
-        "Choose Generation Engine ([dim]'back' to cancel[/])",
+        "\nChọn Execution Engine ([dim]'back' để hủy[/])",
         choices=["kaggle_gpu", "commercial_api", "back"],
-        default=cfg.get("engine", "kaggle_gpu")
+        default=cur_engine
     )
-    if engine == "back":
-        console.print("[yellow]Cancelled. Returning to main menu...[/]")
+    if engine in ["back", "b"]:
+        console.print("[yellow]Đã hủy. Quay lại menu chính...[/]")
         return
     cfg["engine"] = engine
 
     if engine == "kaggle_gpu":
-        console.print("\n[yellow]Available Open-Source Models for Kaggle GPU T4 (via Ollama):[/]")
+        console.print("\n[bold yellow]── Kaggle GPU T4 & Ollama Setup ─────────────────────[/]")
         models = [
             "qwen2.5-coder:7b",
             "gemma3:12b",
@@ -276,19 +228,54 @@ def cmd_config():
             "custom",
             "back"
         ]
-        choice = Prompt.ask("Select model to pull on Kaggle", choices=models, default="qwen2.5-coder:7b")
-        if choice == "back":
+        chosen_m = Prompt.ask("Chọn Model trên Kaggle GPU", choices=models, default=cfg.get("model", "qwen2.5-coder:7b"))
+        if chosen_m in ["back", "b"]:
             return
-        if choice == "custom":
-            choice = Prompt.ask("Enter custom Ollama model name")
-        cfg["model"] = choice
+        if chosen_m == "custom":
+            chosen_m = Prompt.ask("Nhập tên custom Ollama model")
+        cfg["model"] = chosen_m
+
+        # Kaggle Credentials
+        k_user = username or Prompt.ask("Kaggle Username", default=cur_k_user)
+        cfg["kaggle"]["username"] = k_user
+
+        if has_k_key and not key:
+            change_k = Confirm.ask(f"Tài khoản '{k_user}' đã có Key. Bạn có muốn đổi Key mới?", default=False)
+        else:
+            change_k = True
+
+        k_key = key
+        if change_k and not k_key:
+            k_key = Prompt.ask("Nhập Kaggle API Key / Token", password=True)
+
+        if k_key and k_key.lower() not in ["back", "b"]:
+            cfg["kaggle"]["key"] = k_key.strip()
+            # Save ~/.kaggle/kaggle.json
+            k_dir = os.path.expanduser("~/.kaggle")
+            os.makedirs(k_dir, exist_ok=True)
+            k_file = os.path.join(k_dir, "kaggle.json")
+            with open(k_file, "w", encoding="utf-8") as f:
+                json.dump({"username": k_user, "key": k_key.strip()}, f, indent=2)
+            try:
+                os.chmod(k_file, 0o600)
+            except Exception:
+                pass
+
+        # Update kernel-metadata.json
+        if os.path.exists(KERNEL_META):
+            with open(KERNEL_META, "r", encoding="utf-8") as f:
+                km = json.load(f)
+            km["id"] = f"{k_user}/nextgen-generator"
+            with open(KERNEL_META, "w", encoding="utf-8") as f:
+                json.dump(km, f, indent=2)
+
     else:
-        console.print("\n[magenta]Commercial Model Selection:[/]")
-        provider = Prompt.ask("API Provider", choices=["openrouter", "openai", "anthropic", "gemini", "back"], default=cfg.get("api_provider", "openrouter"))
-        if provider == "back":
+        console.print("\n[bold magenta]── Commercial LLM API Setup ─────────────────────────[/]")
+        provider = Prompt.ask("Chọn nhà cung cấp API", choices=["openrouter", "openai", "anthropic", "gemini", "back"], default=cur_provider)
+        if provider in ["back", "b"]:
             return
         cfg["api_provider"] = provider
-        
+
         default_models = {
             "openrouter": "anthropic/claude-3.5-sonnet",
             "openai": "gpt-4o-mini",
@@ -298,8 +285,23 @@ def cmd_config():
         chosen_m = Prompt.ask("Model Identifier", default=default_models.get(provider, "gpt-4o-mini"))
         cfg["model"] = chosen_m
 
+        if has_api_key and cur_provider == provider:
+            change_api = Confirm.ask(f"Đã có Key cho {provider.upper()}. Bạn có muốn nhập Key mới?", default=False)
+        else:
+            change_api = True
+
+        if change_api:
+            api_token = Prompt.ask(f"Nhập {provider.upper()} API Key", password=True)
+            if api_token and api_token.lower() not in ["back", "b"]:
+                cfg["api_key"] = api_token.strip()
+
     save_config(cfg)
-    console.print(f"\n[bold green]✔ Configuration saved![/] Active model: [bold yellow]{cfg['model']}[/] on [bold cyan]{cfg['engine']}[/]")
+    console.print(f"\n[bold green]✔ Thiết lập thành công![/] Engine: [bold cyan]{cfg['engine']}[/] | Model: [bold yellow]{cfg['model']}[/]\n")
+
+
+def cmd_auth(username: Optional[str] = None, key: Optional[str] = None):
+    """Alias pointing directly to the unified cmd_config."""
+    cmd_config(username, key)
 
 
 def cmd_generate():
@@ -641,22 +643,21 @@ def cmd_interactive():
     """Launch interactive REPL session (Antigravity / Claude Code style)."""
     render_header()
     menu_text = (
-        "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG (SETUP)[/]\n"
-        "  [bold yellow]1[/] hoặc [bold white]auth[/]      : Cấu hình tài khoản Kaggle hoặc Token API thương mại\n"
-        "  [bold yellow]2[/] hoặc [bold white]config[/]    : Chọn Engine (Kaggle GPU vs API) & Model\n"
-        "  [bold yellow]3[/] hoặc [bold white]status[/]    : Xem Dashboard trạng thái toàn bộ pipeline\n\n"
-        "[bold cyan]BƯỚC 2: CHẠY NGHIÊN CỨU THEO THỨ TỰ (GIAI ĐOẠN 1 ➔ 4)[/]\n"
-        "  [bold yellow]4[/] hoặc [bold white]generate[/]  : [Phase 1] Bắt đầu sinh biến thể mã C trên Kaggle/API\n"
-        "  [bold yellow]5[/] hoặc [bold white]validate[/]  : [Phase 2] Biên dịch GCC -O2 & Test bảo toàn chức năng\n"
-        "  [bold yellow]6[/] hoặc [bold white]analyze[/]   : [Phase 3] Đo 8 chỉ số Radare2 & Vết Syscall strace\n"
-        "  [bold yellow]7[/] hoặc [bold white]evaluate[/]  : [Phase 4] Tính khoảng cách Euclidean & Báo cáo YARA\n\n"
+        "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG & KIỂM TRA[/]\n"
+        "  [bold yellow]1[/] hoặc [bold white]config[/]    : Cấu hình Engine (Kaggle GPU vs API), Model & API Key/Token\n"
+        "  [bold yellow]2[/] hoặc [bold white]status[/]    : Xem Dashboard trạng thái toàn bộ pipeline nghiên cứu\n\n"
+        "[bold cyan]BƯỚC 2: CHẠY THỰC NGHIỆM THEO THỨ TỰ (GIAI ĐOẠN 1 ➔ 4)[/]\n"
+        "  [bold yellow]3[/] hoặc [bold white]generate[/]  : [Phase 1] Bắt đầu sinh biến thể mã C trên Kaggle/API\n"
+        "  [bold yellow]4[/] hoặc [bold white]validate[/]  : [Phase 2] Biên dịch GCC -O2 & Test bảo toàn chức năng\n"
+        "  [bold yellow]5[/] hoặc [bold white]analyze[/]   : [Phase 3] Đo 8 chỉ số Radare2 & Vết Syscall strace\n"
+        "  [bold yellow]6[/] hoặc [bold white]evaluate[/]  : [Phase 4] Tính khoảng cách Euclidean & Báo cáo YARA\n\n"
         "[bold cyan]HOẶC CHẠY TỰ ĐỘNG 1 CHẠM[/]\n"
-        "  [bold yellow]8[/] hoặc [bold white]run-all[/]   : Tự động chạy toàn bộ chuỗi (4 ➔ 5 ➔ 6 ➔ 7)\n\n"
+        "  [bold yellow]7[/] hoặc [bold white]run-all[/]   : Tự động chạy toàn bộ chuỗi nghiên cứu (3 ➔ 4 ➔ 5 ➔ 6)\n\n"
         "[dim]TIỆN ÍCH:[/] [cyan]clear[/] (xóa màn hình)  |  [cyan]back[/] (quay lại)  |  [cyan]exit[/] (thoát)"
     )
     console.print(Panel(
         menu_text,
-        title="[bold cyan]Interactive Shell (REPL) - Chọn số hoặc gõ tên lệnh[/]",
+        title="[bold cyan]Interactive Shell (REPL) - Chọn số 1-7 hoặc gõ tên lệnh[/]",
         box=box.ROUNDED,
         border_style="cyan"
     ))
@@ -675,21 +676,19 @@ def cmd_interactive():
                 break
             elif base_cmd in ["back", "b"]:
                 console.print("[yellow]Already at the main menu. Type 'exit' to quit.[/]")
-            elif base_cmd in ["1", "auth"]:
-                cmd_auth()
-            elif base_cmd in ["2", "config"]:
+            elif base_cmd in ["1", "config", "auth", "setup"]:
                 cmd_config()
-            elif base_cmd in ["3", "status"]:
+            elif base_cmd in ["2", "status"]:
                 cmd_status()
-            elif base_cmd in ["4", "generate"]:
+            elif base_cmd in ["3", "generate"]:
                 cmd_generate()
-            elif base_cmd in ["5", "validate"]:
+            elif base_cmd in ["4", "validate"]:
                 cmd_validate()
-            elif base_cmd in ["6", "analyze"]:
+            elif base_cmd in ["5", "analyze"]:
                 cmd_analyze()
-            elif base_cmd in ["7", "evaluate"]:
+            elif base_cmd in ["6", "evaluate"]:
                 cmd_evaluate()
-            elif base_cmd in ["8", "run-all", "run_all"]:
+            elif base_cmd in ["7", "8", "run-all", "run_all"]:
                 cmd_generate()
                 cmd_validate()
                 cmd_analyze()
@@ -701,7 +700,7 @@ def cmd_interactive():
             elif base_cmd == "help":
                 console.print(Panel(menu_text, box=box.ROUNDED))
             else:
-                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ số [bold yellow]1-8[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
+                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ số [bold yellow]1-7[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
         except (KeyboardInterrupt, EOFError):
             console.print("\n[bold yellow]Exiting interactive session...[/]")
             break
