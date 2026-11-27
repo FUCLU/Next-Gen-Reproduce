@@ -95,7 +95,6 @@ def render_header():
     rendered_banner = Text(banner, justify="center", style="bold cyan")
     console.print(Panel(
         Align.center(rendered_banner),
-        subtitle="[dim cyan]LLM-Driven Knowledge-Based Malware Evasion Framework (KBS 2026)[/]",
         box=box.ROUNDED,
         border_style="bright_cyan",
         padding=(0, 2)
