@@ -440,32 +440,19 @@ def cmd_generate():
 
     if engine == "kaggle_gpu":
         user = cfg.get("kaggle", {}).get("username", "luhngfuc")
-        k_key = cfg.get("kaggle", {}).get("key", "")
-        if not k_key:
-            console.print("[bold red]✘ Kaggle API Key is not configured![/]")
-            k_input = Prompt.ask("Enter Kaggle API Key now ([dim]'back' to cancel[/])", password=True)
-            if k_input.lower() in ["back", "b"]:
-                return
-            cmd_auth(key=k_input)
-            cfg = load_config()
-
-        # Dynamically sync kernel-metadata.json with current Kaggle user
         kernel_id = sync_kernel_metadata(cfg)
+
         summary_panel = (
-            f"[bold cyan]Engine:[/] Kaggle GPU T4\n"
-            f"[bold cyan]Kernel:[/] [yellow]{kernel_id}[/]\n"
+            f"[bold cyan]Engine:[/] Kaggle GPU T4 (Cloud Runner)\n"
+            f"[bold cyan]Kaggle Account:[/] [yellow]{user}[/]\n"
             f"[bold cyan]Model:[/] [bold yellow]{cfg.get('model')}[/]\n"
             f"[bold cyan]Targets:[/] {', '.join(selected_files)}\n"
             f"[bold cyan]Focuses:[/] {selected_focuses} | [bold cyan]Seeds:[/] {seeds}\n"
-            f"[dim]Workflow: Push Notebook ➔ Live GPU Execution ➔ Auto Download & Unpack variants.zip[/]"
+            f"[dim]Quy trình: Đồng bộ cấu hình ➔ Xác nhận đẩy GitHub ➔ Chạy trên Kaggle GPU ➔ Tải kết quả về[/]"
         )
-        console.print(Panel(summary_panel, title="[bold green]Kaggle GPU Generation Plan[/]", box=box.ROUNDED))
+        console.print(Panel(summary_panel, title="[bold green]Phase 1: Metamorphic Variant Generation[/]", box=box.ROUNDED))
 
-        if not Confirm.ask("Launch execution on Kaggle GPU now?", default=True):
-            console.print("[yellow]Cancelled.[/]")
-            return
-
-        # Dynamically inject selected job targets into notebook if writable
+        # 1. Dynamically inject selected job targets into notebook if writable
         try:
             nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
             if os.path.exists(nb_path):
@@ -490,43 +477,53 @@ def cmd_generate():
         except Exception:
             pass
 
-        # Push notebook
-        k_env = get_kaggle_env(cfg)
-        with console.status("[bold green]Uploading notebook to Kaggle GPU...", spinner="dots"):
-            p = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=k_env)
-        if p.returncode != 0:
-            err_msg = p.stderr.strip() or p.stdout.strip() or f"Process exited with code {p.returncode}"
-            console.print(f"[bold red]✘ Push failed:[/] {err_msg}")
-            return
-        console.print("[bold green]✔ Notebook successfully queued on Kaggle GPU![/]")
+        # 2. Check and confirm Git upload
+        console.print("\n[bold cyan]── Kiểm tra & Xác nhận đồng bộ GitHub ──────────────────[/]")
+        try:
+            git_st = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True)
+            has_changes = bool(git_st.stdout.strip())
+            if has_changes:
+                console.print("[yellow]Phát hiện mã nguồn / notebook có thay đổi chưa được đẩy lên GitHub.[/]")
+                if Confirm.ask("Tự động commit và đẩy (git push) lên GitHub ngay bây giờ?", default=True):
+                    with console.status("[bold green]Đang đẩy code lên GitHub...", spinner="dots"):
+                        subprocess.run(["git", "add", "."], check=True)
+                        subprocess.run(["git", "commit", "-m", f"Prepare benchmark targets: {', '.join(selected_files)}"], check=False)
+                        p_push = subprocess.run(["git", "push"], capture_output=True, text=True)
+                    if p_push.returncode == 0:
+                        console.print("[bold green]✔ Đã đẩy toàn bộ mã nguồn lên GitHub thành công![/]")
+                    else:
+                        console.print(f"[yellow]Thông báo Git:[/] {p_push.stderr.strip() or p_push.stdout.strip()}")
+            else:
+                console.print("[bold green]✔ GitHub repository đã ở trạng thái mới nhất![/]")
+        except Exception as e:
+            console.print(f"[dim yellow]Kiểm tra Git: {e}[/]")
 
-        # Live Watcher
-        start_time = time.time()
-        with Progress(
-            SpinnerColumn(spinner_name="dots"),
-            TextColumn("[progress.description]{task.description}"),
-            TimeRemainingColumn(),
-            console=console
-        ) as progress:
-            task = progress.add_task("[yellow]Monitoring Kaggle GPU status...", total=None)
-            while True:
-                res = subprocess.run(["kaggle", "kernels", "status", kernel_id], capture_output=True, text=True, env=k_env)
-                st = res.stdout.strip() if res.returncode == 0 else (res.stderr.strip() or res.stdout.strip() or "unknown")
-                elapsed = round(time.time() - start_time)
-                mins, secs = divmod(elapsed, 60)
-                progress.update(task, description=f"[bold cyan]Status:[/] [bold yellow]{st}[/] [dim]| Elapsed: {mins}m {secs}s[/]")
-                
-                if "complete" in st.lower():
-                    console.print(f"\n[bold green]✔ Execution completed on Kaggle in {mins}m {secs}s![/]")
-                    break
-                elif "error" in st.lower() or "cancel" in st.lower():
-                    console.print(f"\n[bold red]✘ Execution error on Kaggle:[/] {st}")
-                    return
-                time.sleep(15)
+        # 3. Direct guide for Kaggle
+        kaggle_url = f"https://www.kaggle.com/code/{user}/nextgen-generator"
+        inst_text = (
+            f"[bold green]1.[/] Mở notebook trên Kaggle: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
+            f"   [dim](Hoặc tạo Notebook mới trên Kaggle và import từ GitHub: https://github.com/FUCLU/Next-Gen-Reproduce-)[/]\n"
+            f"[bold green]2.[/] Trong Settings (cột phải): Chọn [bold yellow]Accelerator: GPU T4[/] và bật [bold yellow]Internet: On[/]\n"
+            f"[bold green]3.[/] Bấm [bold white]Run All[/] để thực thi sinh biến thể trên Kaggle GPU\n"
+            f"[bold green]4.[/] Khi hoàn tất, quay lại đây nhấn [bold yellow]Enter[/] (hoặc gõ [bold yellow]pull[/]) để tải biến thể về máy!"
+        )
+        console.print(Panel(inst_text, title="[bold cyan]Hướng dẫn thực thi trên Kaggle GPU[/]", box=box.ROUNDED))
 
-        # Pull Results
-        console.print("\n[bold cyan]Downloading output variants from Kaggle...[/]")
-        subprocess.run(["python", os.path.join(BASE_DIR, "manage_kaggle.py"), "pull"])
+        # 4. Pull variants when ready
+        action = Prompt.ask("\nNhấn [bold green]Enter[/] (hoặc gõ 'pull') khi Kaggle chạy xong để tải variants ([dim]'skip' để bỏ qua[/])", default="pull").strip().lower()
+        if action != "skip":
+            try:
+                subprocess.run(["python", os.path.join(BASE_DIR, "manage_kaggle.py"), "pull"])
+            except Exception as e:
+                console.print(f"[yellow]Lưu ý kéo file:[/] {e}")
+
+        # Check status of variants
+        n_pulled = len([f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]) if os.path.exists(VARIANTS_DIR) else 0
+        if n_pulled > 0:
+            console.print(f"\n[bold green]✔ Stage 1 hoàn tất: Đã có {n_pulled} biến thể mã C trong {VARIANTS_DIR}/ sẵn sàng cho Stage 2![/]")
+        else:
+            console.print(f"\n[yellow]Hiện tại {VARIANTS_DIR}/ chưa có file biến thể mã C (.c).[/]")
+            console.print("[dim]Sau khi Kaggle chạy xong, bạn có thể gõ lệnh 'python manage_kaggle.py pull' bất cứ lúc nào để tải về.[/]\n")
 
     else:
         # Commercial API Engine
@@ -624,6 +621,17 @@ def cmd_validate():
 
     n_var = len([f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]) if os.path.exists(VARIANTS_DIR) else 0
     n_src = len([f for f in os.listdir(SOURCE_DIR) if f.endswith(".c")]) if os.path.exists(SOURCE_DIR) else 0
+
+    if n_var == 0:
+        console.print(Panel(
+            f"[bold red]✘ TẠM DỪNG: Thư mục variants/ chưa có biến thể mã C (.c) nào![/]\n\n"
+            f"Stage 2 (Compilation & Functional Validation) chỉ chạy khi Stage 1 đã hoàn thành.\n"
+            f"Vui lòng chạy lệnh [bold yellow]3 (generate)[/] để sinh biến thể trên Kaggle GPU và kéo kết quả về máy trước.",
+            title="[bold red]Stage 1 Incomplete[/]",
+            border_style="red",
+            box=box.ROUNDED
+        ))
+        return
 
     console.print(Panel(
         f"[bold cyan]Stage 2: Compilation & Functional Validation[/]\n"
@@ -779,7 +787,24 @@ def cmd_interactive():
             elif base_cmd in ["6", "evaluate"]:
                 cmd_evaluate()
             elif base_cmd in ["7", "8", "run-all", "run_all"]:
+                console.print("\n[bold cyan]── Bắt đầu Chuỗi Nghiên Cứu Tự Động (Run-All Pipeline) ──[/]")
                 cmd_generate()
+
+                # KIỂM TRA BẮT BUỘC: Stage 1 phải hoàn tất mới chạy tiếp
+                var_files = [f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")] if os.path.exists(VARIANTS_DIR) else []
+                if not var_files:
+                    console.print(Panel(
+                        f"[bold red]✘ TẠM DỪNG PIPELINE: Stage 1 (Generation) chưa hoàn thành![/]\n\n"
+                        f"Thư mục [cyan]{VARIANTS_DIR}/[/] hiện chưa có biến thể mã C (.c) nào.\n"
+                        f"Pipeline All chỉ tự động chạy tiếp Stage 2 ➔ 3 ➔ 4 sau khi Stage 1 đã sinh và kéo xong biến thể.\n\n"
+                        f"[bold yellow]Cách tiếp tục:[/] Sau khi chạy trên Kaggle và tải biến thể về máy, hãy chạy lại lệnh [bold cyan]7 (run-all)[/] hoặc [bold cyan]4 (validate)[/].",
+                        title="[bold red]Pipeline All Blocked - Stage 1 Required[/]",
+                        border_style="red",
+                        box=box.ROUNDED
+                    ))
+                    continue
+
+                console.print(f"\n[bold green]✔ Stage 1 hoàn tất ({len(var_files)} biến thể)! Tự động tiếp tục Stage 2...[/]")
                 cmd_validate()
                 cmd_analyze()
                 cmd_evaluate()
@@ -852,6 +877,15 @@ def main():
         cmd_evaluate()
     elif args.subcommand == "run-all":
         cmd_generate()
+        var_files = [f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")] if os.path.exists(VARIANTS_DIR) else []
+        if not var_files:
+            console.print(Panel(
+                f"[bold red]✘ TẠM DỪNG: Stage 1 chưa có file biến thể trong {VARIANTS_DIR}/.[/]\n"
+                f"Vui lòng hoàn thành Stage 1 và tải kết quả về trước khi chạy tiếp Stage 2, 3, 4.",
+                title="[bold red]Pipeline Blocked[/]",
+                border_style="red"
+            ))
+            return
         cmd_validate()
         cmd_analyze()
         cmd_evaluate()

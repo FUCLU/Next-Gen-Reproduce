@@ -44,6 +44,11 @@ def main():
         cmd_evaluate()
     elif args.step == "all":
         cmd_generate()
+        var_files = [f for f in os.listdir(os.path.join(BASE_DIR, "variants")) if f.endswith(".c")] if os.path.exists(os.path.join(BASE_DIR, "variants")) else []
+        if not var_files:
+            print("\n[!] Tạm dừng pipeline: Stage 1 chưa có biến thể trong variants/.")
+            print("[!] Vui lòng hoàn thành Stage 1 trên Kaggle và kéo biến thể về trước khi chạy Stage 2, 3, 4.")
+            sys.exit(1)
         cmd_validate()
         cmd_analyze()
         cmd_evaluate()
