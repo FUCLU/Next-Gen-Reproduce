@@ -83,9 +83,14 @@ def extract_metrics(binary_path: str) -> tuple:
     return build_vec(P), build_vec(F)
 
 
-def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str = None) -> list:
-    """Analyze all compiled binaries in binaries/ and export metrics.csv."""
+def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str = None, date_str: str = None) -> list:
+    """Analyze all compiled binaries in binaries/ recursively and export metrics.csv to root and date folder."""
+    import glob
+    from datetime import datetime
+    date_str = date_str or datetime.now().strftime("%Y-%m-%d")
+    date_res_dir = os.path.join(results_dir, date_str)
     os.makedirs(results_dir, exist_ok=True)
+    os.makedirs(date_res_dir, exist_ok=True)
     rows = []
 
     # Read generation metadata if exists
@@ -95,14 +100,21 @@ def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str
             for line in f:
                 if line.strip():
                     item = json.loads(line)
-                    meta[item.get("file", "")[:-2]] = item
+                    base_key = os.path.basename(item.get("file", ""))[:-2]
+                    meta[base_key] = item
 
-    bin_files = sorted([f for f in os.listdir(binaries_dir) if not f.endswith(".csv") and not f.endswith(".json")])
-    for b in bin_files:
-        bin_path = os.path.join(binaries_dir, b)
-        if not os.path.isfile(bin_path):
+    seen = set()
+    bin_targets = []
+    for f in sorted(glob.glob(os.path.join(binaries_dir, "**", "*"), recursive=True)):
+        if not os.path.isfile(f) or f.endswith((".csv", ".json", ".gitkeep", ".yar", ".log")):
             continue
+        b = os.path.basename(f)
+        if b.startswith(".") or b in seen:
+            continue
+        seen.add(b)
+        bin_targets.append((b, f))
 
+    for b, bin_path in bin_targets:
         p_vec, f_vec = extract_metrics(bin_path)
         m_info = meta.get(b, {})
         source_name = b.split("__")[0]
@@ -121,12 +133,16 @@ def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str
         }
         rows.append(row)
 
-    out_csv = os.path.join(results_dir, "metrics.csv")
-    if rows:
-        with open(out_csv, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-            writer.writeheader()
-            writer.writerows(rows)
-        print(f"[Analyzer] Measured 8 metrics on {len(rows)} binaries -> {out_csv}")
+    for target_dir in [results_dir, date_res_dir]:
+        out_csv = os.path.join(target_dir, "metrics.csv")
+        if rows:
+            try:
+                with open(out_csv, "w", newline="", encoding="utf-8") as f:
+                    writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+                    writer.writeheader()
+                    writer.writerows(rows)
+            except Exception:
+                pass
 
+    print(f"[Analyzer] Measured 8 metrics on {len(rows)} binaries -> {results_dir}/metrics.csv & {date_res_dir}/")
     return rows

@@ -200,21 +200,30 @@ def generate_variant_commercial(
         }
 
 
-def save_variant(variant_data: dict, source_name: str, variants_dir: str):
-    """Save variant code to file and append provenance entry to metadata.jsonl."""
+def save_variant(variant_data: dict, source_name: str, variants_dir: str, date_str: str = None):
+    """Save variant code to file in dynamic tree layout (date/model/source/focus) and append provenance entry."""
     os.makedirs(variants_dir, exist_ok=True)
     if not variant_data.get("success"):
         return None
 
+    from datetime import datetime
+    date_str = date_str or datetime.now().strftime("%Y-%m-%d")
     safe_model = variant_data["model"].replace(":", "-").replace("/", "_")
+    focus_dir = f"focus_{variant_data['focus']}"
+    tree_dir = os.path.join(variants_dir, date_str, safe_model, source_name, focus_dir)
+    os.makedirs(tree_dir, exist_ok=True)
+
     filename = f"{source_name}__{safe_model}__f{variant_data['focus']}__s{variant_data['seed']}.c"
-    filepath = os.path.join(variants_dir, filename)
+    filepath = os.path.join(tree_dir, filename)
 
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(variant_data["transformed_code"])
 
+    rel_path = os.path.join(date_str, safe_model, source_name, focus_dir, filename).replace("\\", "/")
     meta_entry = {
         "file": filename,
+        "rel_path": rel_path,
+        "date": date_str,
         "source": source_name,
         "model": variant_data["model"],
         "focus": variant_data["focus"],

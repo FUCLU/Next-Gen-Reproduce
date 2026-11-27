@@ -78,10 +78,16 @@ def compute_distances(metrics_csv_path: str, out_csv_path: str) -> list:
         }
         results.append(out_row)
 
+    fieldnames = [
+        "binary", "source", "model", "focus", "seed",
+        "paper_euclid_raw", "paper_euclid_norm",
+        "fixed_euclid_norm", "fixed_euclid_norm_no_m1", "fixed_cosine_dist"
+    ]
     with open(out_csv_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(results)
+        if results:
+            writer.writerows(results)
 
     print(f"[Distance] Computed divergence matrices for {len(results)} binaries -> {out_csv_path}")
     return results

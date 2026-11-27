@@ -42,16 +42,29 @@ def get_ngrams(sequence: list, n: int = 3) -> Counter:
     return Counter(tuple(sequence[i:i+n]) for i in range(len(sequence) - n + 1))
 
 
-def trace_all_binaries(binaries_dir: str, results_dir: str) -> list:
-    """Collect syscall traces for all binaries and compute similarity to baseline."""
+def trace_all_binaries(binaries_dir: str, results_dir: str, date_str: str = None) -> list:
+    """Collect syscall traces for all binaries recursively and archive to root and date folder."""
+    import glob
+    from datetime import datetime
+    date_str = date_str or datetime.now().strftime("%Y-%m-%d")
+    date_res_dir = os.path.join(results_dir, date_str)
     os.makedirs(results_dir, exist_ok=True)
-    bin_files = sorted([f for f in os.listdir(binaries_dir) if not f.endswith(".csv") and not f.endswith(".json")])
-    
+    os.makedirs(date_res_dir, exist_ok=True)
+
+    seen = set()
+    bin_targets = []
+    for f in sorted(glob.glob(os.path.join(binaries_dir, "**", "*"), recursive=True)):
+        if not os.path.isfile(f) or f.endswith((".csv", ".json", ".gitkeep", ".yar", ".log")):
+            continue
+        b = os.path.basename(f)
+        if b.startswith(".") or b in seen:
+            continue
+        seen.add(b)
+        bin_targets.append((b, f))
+
     traces = {}
-    for b in bin_files:
-        bin_path = os.path.join(binaries_dir, b)
-        if os.path.isfile(bin_path):
-            traces[b] = trace_syscalls(bin_path)
+    for b, bin_path in bin_targets:
+        traces[b] = trace_syscalls(bin_path)
 
     # Compute baseline comparison
     records = []
@@ -59,7 +72,7 @@ def trace_all_binaries(binaries_dir: str, results_dir: str) -> list:
         src = b.split("__")[0]
         orig_key = f"{src}__ORIGINAL"
         orig_sc = traces.get(orig_key, [])
-        
+
         orig_ngrams = get_ngrams(orig_sc, 3)
         var_ngrams = get_ngrams(sc_list, 3)
 
@@ -77,11 +90,17 @@ def trace_all_binaries(binaries_dir: str, results_dir: str) -> list:
             "ngram_3_similarity_to_base": jaccard
         })
 
-    out_csv = os.path.join(results_dir, "syscall_traces.csv")
-    with open(out_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(records[0].keys()))
-        writer.writeheader()
-        writer.writerows(records)
+    fieldnames = ["binary", "source", "total_syscalls", "unique_syscalls", "ngram_3_count", "ngram_3_similarity_to_base"]
+    for target_dir in [results_dir, date_res_dir]:
+        out_csv = os.path.join(target_dir, "syscall_traces.csv")
+        try:
+            with open(out_csv, "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=fieldnames)
+                writer.writeheader()
+                if records:
+                    writer.writerows(records)
+        except Exception:
+            pass
 
-    print(f"[Strace] Traced {len(records)} binaries. Report -> {out_csv}")
+    print(f"[Strace] Traced {len(records)} binaries. Reports -> {results_dir}/syscall_traces.csv & {date_res_dir}/")
     return records

@@ -49,6 +49,21 @@ NOTEBOOKS_DIR = os.path.join(BASE_DIR, "notebooks")
 KERNEL_META = os.path.join(NOTEBOOKS_DIR, "kernel-metadata.json")
 
 
+def get_all_variant_files() -> List[str]:
+    """Retrieve all .c variant files recursively from VARIANTS_DIR (supports tree structure)."""
+    if not os.path.exists(VARIANTS_DIR):
+        return []
+    all_c = glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True)
+    seen = set()
+    result = []
+    for f in sorted(all_c):
+        b = os.path.basename(f)
+        if "__f" in b and b not in seen:
+            seen.add(b)
+            result.append(f)
+    return result
+
+
 def load_config() -> dict:
     """Load configuration from config.json with robust defaults."""
     default_cfg = {
@@ -76,6 +91,27 @@ def save_config(cfg: dict):
     """Save configuration to config.json (ignored by git)."""
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
+
+
+def get_kaggle_cmd() -> list:
+    """Return command list to invoke Kaggle CLI (supports virtualenv, python -m kaggle, or binary)."""
+    import shutil
+    k = shutil.which("kaggle")
+    if k:
+        return [k]
+    scripts_k = os.path.join(os.path.dirname(sys.executable), "Scripts", "kaggle.exe")
+    if os.path.exists(scripts_k):
+        return [scripts_k]
+    exe_k = os.path.join(os.path.dirname(sys.executable), "kaggle.exe")
+    if os.path.exists(exe_k):
+        return [exe_k]
+    try:
+        r = subprocess.run([sys.executable, "-m", "kaggle", "-v"], capture_output=True, text=True)
+        if r.returncode == 0:
+            return [sys.executable, "-m", "kaggle"]
+    except Exception:
+        pass
+    return ["kaggle"]
 
 
 def get_kaggle_env(cfg: dict = None) -> dict:
@@ -208,7 +244,7 @@ def cmd_status():
     console.print(Panel(info_table, title="[bold]Active Environment[/]", box=box.ROUNDED, border_style="blue"))
 
     # Section 2: 4 Core Research Phases (Coppolino et al., KBS 2026)
-    n_var = len([f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]) if os.path.exists(VARIANTS_DIR) else 0
+    n_var = len(get_all_variant_files())
     n_bin = len([f for f in os.listdir(BINARIES_DIR) if os.path.isfile(os.path.join(BINARIES_DIR, f)) and not f.endswith((".csv", ".json", ".gitkeep"))]) if os.path.exists(BINARIES_DIR) else 0
     has_metrics = os.path.exists(os.path.join(RESULTS_DIR, "metrics.csv"))
     has_summary = os.path.exists(os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md"))
@@ -472,21 +508,35 @@ def cmd_generate():
                     joined = "".join(cell.get("source", []))
                     if "PAYLOAD = {" in joined or "JOB_CONFIG = {" in joined:
                         payload_data = {"sources": latest_sources, "prompts": latest_prompts}
-                        joined = re.sub(r'PAYLOAD\s*=\s*\{.*?\n\}\n', f'PAYLOAD = {json.dumps(payload_data, indent=2)}\n\n', joined, flags=re.DOTALL)
                         job_data = {
                             "targets": selected_files,
                             "focuses": selected_focuses,
                             "seeds": seeds,
                             "model": cfg.get("model", "qwen2.5-coder:7b")
                         }
-                        joined = re.sub(r'JOB_CONFIG\s*=\s*\{.*?\n\}\n', f'JOB_CONFIG = {json.dumps(job_data, indent=2)}\n\n', joined, flags=re.DOTALL)
-                        cell["source"] = [l + "\n" for l in joined.split("\n")][:-1] + [joined.split("\n")[-1]]
-                        break
+                        repl_payload = f"PAYLOAD = {json.dumps(payload_data, indent=2)}\n\n"
+                        repl_job = f"JOB_CONFIG = {json.dumps(job_data, indent=2)}\n\n"
+                        anchor_top = "console = Console()\n"
+                        anchor_bot = "BASE_DIR = \"/kaggle/working\""
+                        top_idx = joined.find(anchor_top)
+                        bot_idx = joined.find(anchor_bot)
+                        if top_idx != -1 and bot_idx != -1:
+                            head = joined[:top_idx + len(anchor_top)] + "\n"
+                            tail = joined[bot_idx:]
+                            joined = head + repl_payload + repl_job + tail
+                            cell["source"] = [l + "\n" for l in joined.splitlines()]
+                            break
+                        else:
+                            joined = re.sub(r'PAYLOAD\s*=\s*\{.*?\n\}\n', lambda m: repl_payload, joined, flags=re.DOTALL)
+                            joined = re.sub(r'JOB_CONFIG\s*=\s*\{.*?\n\}\n', lambda m: repl_job, joined, flags=re.DOTALL)
+                            cell["source"] = [l + "\n" for l in joined.splitlines()]
+                            break
 
                 with open(nb_path, "w", encoding="utf-8") as f:
                     json.dump(nb, f, indent=1)
-        except Exception:
-            pass
+                console.print(f"[bold green]✔ Đã cập nhật Notebook với targets:[/] [cyan]{selected_files}[/]")
+        except Exception as e:
+            console.print(f"[bold yellow]Lưu ý cập nhật notebook:[/] {e}")
 
         # 2. Tự động commit và đẩy mọi thay đổi lên GitHub
         console.print("\n[bold cyan]── Tự động đồng bộ lên GitHub & Kaggle GPU ─────────────[/]")
@@ -508,8 +558,9 @@ def cmd_generate():
 
         # 3. Tự động đẩy notebook mới nhất lên Kaggle GPU
         k_env = get_kaggle_env(cfg)
+        k_cmd = get_kaggle_cmd() + ["kernels", "push", "-p", NOTEBOOKS_DIR]
         with console.status("[bold green]Đang tự động đẩy notebook mới nhất lên Kaggle GPU...", spinner="dots"):
-            p = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=k_env)
+            p = subprocess.run(k_cmd, capture_output=True, text=True, env=k_env)
         if p.returncode == 0:
             console.print("[bold green]✔ Đã tự động đẩy notebook mới nhất lên Kaggle GPU thành công![/]")
             if p.stdout.strip():
@@ -538,7 +589,7 @@ def cmd_generate():
                 console.print(f"[yellow]Lưu ý kéo file:[/] {e}")
 
         # Check status of variants
-        n_pulled = len([f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]) if os.path.exists(VARIANTS_DIR) else 0
+        n_pulled = len(get_all_variant_files())
         if n_pulled > 0:
             console.print(f"\n[bold green]✔ Stage 1 hoàn tất: Đã có {n_pulled} biến thể mã C trong {VARIANTS_DIR}/ sẵn sàng cho Stage 2![/]")
         else:
@@ -639,7 +690,7 @@ def cmd_validate():
     from src.stage2_validator.compiler import compile_all
     from src.stage2_validator.tester import test_all_binaries
 
-    n_var = len([f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]) if os.path.exists(VARIANTS_DIR) else 0
+    n_var = len(get_all_variant_files())
     n_src = len([f for f in os.listdir(SOURCE_DIR) if f.endswith(".c")]) if os.path.exists(SOURCE_DIR) else 0
 
     if n_var == 0:
@@ -757,6 +808,303 @@ def cmd_evaluate():
     console.print(f"[bold yellow]➔ Report Path:[/] [cyan]{summary_md}[/]\n")
 
 
+def render_output_tree():
+    """Render a comprehensive 5-level hierarchical Rich Tree of all outputs across dates, models, and benchmarks."""
+    from rich.tree import Tree
+
+    root_tree = Tree("[bold cyan]Next-Gen Metamorphism Dynamic Output Ecosystem[/]")
+
+    # 1. Variants Tree
+    var_files = sorted(glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True))
+    v_tree = root_tree.add(f"[bold green]📁 variants/[/] [dim]({len(var_files)} files)[/]")
+    v_dict = {}
+    for vf in var_files:
+        rel = os.path.relpath(vf, VARIANTS_DIR).replace("\\", "/")
+        parts = rel.split("/")
+        if len(parts) >= 5:
+            d, m, s, f, fname = parts[0], parts[1], parts[2], parts[3], parts[4]
+            v_dict.setdefault(d, {}).setdefault(m, {}).setdefault(s, {}).setdefault(f, []).append((fname, os.path.getsize(vf)))
+        elif len(parts) == 4:
+            m, s, f, fname = parts[0], parts[1], parts[2], parts[3]
+            v_dict.setdefault("archive", {}).setdefault(m, {}).setdefault(s, {}).setdefault(f, []).append((fname, os.path.getsize(vf)))
+        elif len(parts) == 3:
+            m, s, fname = parts[0], parts[1], parts[2]
+            v_dict.setdefault("archive", {}).setdefault(m, {}).setdefault(s, {}).setdefault("general", []).append((fname, os.path.getsize(vf)))
+        else:
+            v_dict.setdefault("flat", {}).setdefault("legacy", {}).setdefault("root", {}).setdefault("general", []).append((parts[-1], os.path.getsize(vf)))
+
+    for d, models in v_dict.items():
+        d_b = v_tree.add(f"[bold magenta]📅 {d}/[/]")
+        for m, srcs in models.items():
+            m_b = d_b.add(f"[bold yellow]🤖 {m}/[/]")
+            for s, focuses in srcs.items():
+                s_b = m_b.add(f"[bold green]📄 {s}/[/]")
+                for f, f_list in focuses.items():
+                    f_b = s_b.add(f"[cyan]🎯 {f}/[/] [dim]({len(f_list)} variants)[/]")
+                    for fname, fsize in f_list:
+                        f_b.add(f"[white]{fname}[/] [dim magenta]({fsize} B)[/]")
+
+    # 2. Binaries Tree
+    bin_files = [f for f in glob.glob(os.path.join(BINARIES_DIR, "**", "*"), recursive=True) if os.path.isfile(f) and not f.endswith(".gitkeep")]
+    b_tree = root_tree.add(f"[bold yellow]📁 binaries/[/] [dim]({len(bin_files)} compiled binaries)[/]")
+    b_dict = {}
+    for bf in bin_files:
+        rel = os.path.relpath(bf, BINARIES_DIR).replace("\\", "/")
+        parts = rel.split("/")
+        if len(parts) >= 5:
+            d, m, s, f, fname = parts[0], parts[1], parts[2], parts[3], parts[4]
+            b_dict.setdefault(d, {}).setdefault(m, {}).setdefault(s, {}).setdefault(f, []).append((fname, os.path.getsize(bf)))
+        elif len(parts) == 3 and parts[1] == "baseline":
+            d, m, fname = parts[0], parts[1], parts[2]
+            b_dict.setdefault(d, {}).setdefault("⚙️ baseline", {}).setdefault("originals", {}).setdefault("unmodified", []).append((fname, os.path.getsize(bf)))
+        elif len(parts) == 4:
+            m, s, f, fname = parts[0], parts[1], parts[2], parts[3]
+            b_dict.setdefault("archive", {}).setdefault(m, {}).setdefault(s, {}).setdefault(f, []).append((fname, os.path.getsize(bf)))
+        else:
+            b_dict.setdefault("root", {}).setdefault("general", {}).setdefault("general", {}).setdefault("flat", []).append((parts[-1], os.path.getsize(bf)))
+
+    for d, models in b_dict.items():
+        d_b = b_tree.add(f"[bold magenta]📅 {d}/[/]")
+        for m, srcs in models.items():
+            m_b = d_b.add(f"[bold yellow]{m}/[/]")
+            for s, focuses in srcs.items():
+                s_b = m_b.add(f"[bold green]{s}/[/]")
+                for f, f_list in focuses.items():
+                    f_b = s_b.add(f"[cyan]{f}/[/] [dim]({len(f_list)} binaries)[/]")
+                    for fname, fsize in f_list:
+                        f_b.add(f"[bright_white]{fname}[/] [dim magenta]({fsize} B)[/]")
+
+    # 3. Results Tree
+    res_files = [f for f in glob.glob(os.path.join(RESULTS_DIR, "**", "*"), recursive=True) if os.path.isfile(f) and not f.endswith(".gitkeep")]
+    r_tree = root_tree.add(f"[bold magenta]📁 results/[/] [dim]({len(res_files)} reports/CSVs)[/]")
+    r_dict = {}
+    for rf in res_files:
+        rel = os.path.relpath(rf, RESULTS_DIR).replace("\\", "/")
+        parts = rel.split("/")
+        if len(parts) >= 2 and re.match(r"^\d{4}-\d{2}-\d{2}$", parts[0]):
+            d, fname = parts[0], "/".join(parts[1:])
+            r_dict.setdefault(d, []).append((fname, os.path.getsize(rf)))
+        else:
+            r_dict.setdefault("root_latest", []).append((parts[-1], os.path.getsize(rf)))
+
+    for d, files in r_dict.items():
+        d_b = r_tree.add(f"[bold magenta]📅 {d}/[/]")
+        for fname, fsize in files:
+            d_b.add(f"[bold cyan]📊 {fname}[/] [dim magenta]({fsize} B)[/]")
+
+    console.print(Panel(root_tree, title="[bold green]Dynamic Hierarchical Output Explorer (5-Level Tree)[/]", box=box.ROUNDED))
+
+
+def cmd_clean():
+    """Interactive output manager: Output Tree Explorer, Selective Pruning, and Working Session Reset."""
+    render_header()
+    while True:
+        menu_text = (
+            "[bold cyan]CÔNG CỤ QUẢN LÝ VÀ DỌN DẸP OUTPUT NGHIÊN CỨU[/]\n\n"
+            "  [bold yellow]1[/] : [bold white]Reset kết quả phiên hiện tại[/] (Dọn sạch binaries/ và results/, giữ nguyên .gitkeep)\n"
+            "  [bold yellow]2[/] : [bold white]Xóa kết quả theo Ngày[/] (Prune by Date: chọn ngày YYYY-MM-DD để xóa trong variants, binaries, results)\n"
+            "  [bold yellow]3[/] : [bold white]Xóa kết quả theo Model[/] (Prune by Model: xóa biến thể và binary của model không mong muốn)\n"
+            "  [bold yellow]4[/] : [bold white]Xóa kết quả theo Benchmark[/] (Prune by Source: xóa biến thể/binary của file C cụ thể)\n"
+            "  [bold yellow]5[/] : [bold white]Khám phá Cây thư mục Output[/] (Tree Explorer: xem toàn bộ cấu trúc tree 5 tầng)\n"
+            "  [bold yellow]0[/] : [bold white]Quay lại menu chính[/] (Back)\n"
+        )
+        console.print(Panel(menu_text, title="[bold cyan]Output Manager & Cleanup Utility[/]", box=box.ROUNDED, border_style="cyan"))
+
+        choice = Prompt.ask("[bold cyan]clean[/] [bold bright_white]❯[/] Chọn thao tác", default="5").strip()
+
+        if choice in ["0", "back", "b", "q", "exit"]:
+            break
+
+        elif choice == "1":
+            console.print("\n[bold yellow]── Reset Kết Quả Phiên Hiện Tại ──────────────────────────────[/]")
+            console.print("Hành động này sẽ dọn sạch các file nhị phân trong [cyan]binaries/[/] và báo cáo trong [cyan]results/[/].")
+            clean_vars = Confirm.ask("Bạn có muốn xóa luôn cả các file biến thể mã C (.c) trong [cyan]variants/[/] không?", default=False)
+            if Confirm.ask("[bold red]Xác nhận thực hiện dọn dẹp kết quả hiện tại?[/]", default=True):
+                b_count = 0
+                for root, dirs, files in os.walk(BINARIES_DIR, topdown=False):
+                    for f in files:
+                        if f != ".gitkeep":
+                            try:
+                                os.remove(os.path.join(root, f))
+                                b_count += 1
+                            except Exception:
+                                pass
+                    for d in dirs:
+                        d_path = os.path.join(root, d)
+                        try:
+                            if not os.listdir(d_path):
+                                os.rmdir(d_path)
+                        except Exception:
+                            pass
+                r_count = 0
+                for root, dirs, files in os.walk(RESULTS_DIR, topdown=False):
+                    for f in files:
+                        if f != ".gitkeep":
+                            try:
+                                os.remove(os.path.join(root, f))
+                                r_count += 1
+                            except Exception:
+                                pass
+                    for d in dirs:
+                        d_path = os.path.join(root, d)
+                        try:
+                            if not os.listdir(d_path):
+                                os.rmdir(d_path)
+                        except Exception:
+                            pass
+                v_count = 0
+                if clean_vars:
+                    for root, dirs, files in os.walk(VARIANTS_DIR, topdown=False):
+                        for f in files:
+                            if f != ".gitkeep":
+                                try:
+                                    os.remove(os.path.join(root, f))
+                                    v_count += 1
+                                except Exception:
+                                    pass
+                        for d in dirs:
+                            d_path = os.path.join(root, d)
+                            try:
+                                if not os.listdir(d_path):
+                                    os.rmdir(d_path)
+                            except Exception:
+                                pass
+                console.print(Panel(
+                    f"[bold green]✔ Đã hoàn tất dọn dẹp phiên hiện tại![/]\n"
+                    f"- Binaries đã xóa: [cyan]{b_count}[/] files\n"
+                    f"- Results đã xóa: [cyan]{r_count}[/] files\n"
+                    f"- Variants đã xóa: [cyan]{v_count}[/] files",
+                    title="[bold green]Cleanup Complete[/]",
+                    box=box.ROUNDED
+                ))
+
+        elif choice == "2":
+            date_dirs = set()
+            for base_d in [VARIANTS_DIR, BINARIES_DIR, RESULTS_DIR]:
+                if os.path.exists(base_d):
+                    for item in os.listdir(base_d):
+                        if re.match(r"^\d{4}-\d{2}-\d{2}$", item) and os.path.isdir(os.path.join(base_d, item)):
+                            date_dirs.add(item)
+            sorted_dates = sorted(list(date_dirs), reverse=True)
+            if not sorted_dates:
+                console.print("[yellow]Chưa có thư mục kết quả phân cấp theo ngày (YYYY-MM-DD) nào.[/]")
+                continue
+
+            tbl = Table(box=box.ROUNDED, title="[bold cyan]Danh Sách Các Ngày Thực Nghiệm[/]")
+            tbl.add_column("STT", style="bold yellow", width=6)
+            tbl.add_column("Ngày (YYYY-MM-DD)", style="bold cyan", width=18)
+            tbl.add_column("Variants (.c)", justify="center", width=14)
+            tbl.add_column("Binaries", justify="center", width=12)
+            tbl.add_column("Reports (CSV/MD)", justify="center", width=16)
+
+            for idx, d_str in enumerate(sorted_dates, 1):
+                v_files = glob.glob(os.path.join(VARIANTS_DIR, d_str, "**", "*.c"), recursive=True)
+                b_files = [f for f in glob.glob(os.path.join(BINARIES_DIR, d_str, "**", "*"), recursive=True) if os.path.isfile(f) and not f.endswith(".gitkeep")]
+                r_files = [f for f in glob.glob(os.path.join(RESULTS_DIR, d_str, "**", "*"), recursive=True) if os.path.isfile(f) and not f.endswith(".gitkeep")]
+                tbl.add_row(str(idx), d_str, str(len(v_files)), str(len(b_files)), str(len(r_files)))
+            console.print(tbl)
+
+            sel = Prompt.ask("Chọn STT ngày cần xóa ([dim]'0' để hủy[/])", default="0").strip()
+            if sel.isdigit() and 1 <= int(sel) <= len(sorted_dates):
+                target_date = sorted_dates[int(sel) - 1]
+                if Confirm.ask(f"[bold red]CẢNH BÁO: Bạn có chắc chắn muốn xóa TOÀN BỘ output của ngày {target_date}?[/]", default=False):
+                    for base_d in [VARIANTS_DIR, BINARIES_DIR, RESULTS_DIR]:
+                        target_path = os.path.join(base_d, target_date)
+                        if os.path.exists(target_path):
+                            shutil.rmtree(target_path, ignore_errors=True)
+                    console.print(f"[bold green]✔ Đã xóa sạch toàn bộ kết quả của ngày {target_date}![/]")
+            else:
+                console.print("[yellow]Đã hủy thao tác xóa theo ngày.[/]")
+
+        elif choice == "3":
+            models = set()
+            for base_d in [VARIANTS_DIR, BINARIES_DIR]:
+                for item in glob.glob(os.path.join(base_d, "**", "*"), recursive=True):
+                    if os.path.isdir(item):
+                        rel = os.path.relpath(item, base_d).replace("\\", "/")
+                        parts = rel.split("/")
+                        if len(parts) == 1 and not re.match(r"^\d{4}-\d{2}-\d{2}$", parts[0]) and parts[0] not in ["baseline", ".git"]:
+                            models.add(parts[0])
+                        elif len(parts) == 2 and re.match(r"^\d{4}-\d{2}-\d{2}$", parts[0]) and parts[1] not in ["baseline", ".git"]:
+                            models.add(parts[1])
+            sorted_models = sorted(list(models))
+            if not sorted_models:
+                console.print("[yellow]Không tìm thấy thư mục model riêng biệt nào để xóa.[/]")
+                continue
+
+            tbl = Table(box=box.ROUNDED, title="[bold cyan]Danh Sách Models Trong Output[/]")
+            tbl.add_column("STT", style="bold yellow", width=6)
+            tbl.add_column("Tên Model", style="bold cyan")
+            tbl.add_column("Variants (.c)", justify="center", width=14)
+            tbl.add_column("Binaries", justify="center", width=12)
+
+            for idx, m_name in enumerate(sorted_models, 1):
+                v_m = [f for f in glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True) if f"/{m_name}/" in f.replace("\\", "/")]
+                b_m = [f for f in glob.glob(os.path.join(BINARIES_DIR, "**", "*"), recursive=True) if os.path.isfile(f) and f"/{m_name}/" in f.replace("\\", "/")]
+                tbl.add_row(str(idx), m_name, str(len(v_m)), str(len(b_m)))
+            console.print(tbl)
+
+            sel = Prompt.ask("Chọn STT Model cần xóa ([dim]'0' để hủy[/])", default="0").strip()
+            if sel.isdigit() and 1 <= int(sel) <= len(sorted_models):
+                target_m = sorted_models[int(sel) - 1]
+                if Confirm.ask(f"[bold red]Xác nhận xóa tất cả variants và binaries thuộc model '{target_m}'?[/]", default=False):
+                    for base_d in [VARIANTS_DIR, BINARIES_DIR]:
+                        for root, dirs, files in os.walk(base_d, topdown=False):
+                            for d in dirs:
+                                if d == target_m:
+                                    shutil.rmtree(os.path.join(root, d), ignore_errors=True)
+                    console.print(f"[bold green]✔ Đã xóa toàn bộ dữ liệu của model {target_m}![/]")
+            else:
+                console.print("[yellow]Đã hủy thao tác xóa theo model.[/]")
+
+        elif choice == "4":
+            benchmarks = set()
+            for base_d in [VARIANTS_DIR, BINARIES_DIR]:
+                for item in glob.glob(os.path.join(base_d, "**", "*"), recursive=True):
+                    if os.path.isdir(item):
+                        bname = os.path.basename(item)
+                        if bname in ["calcolatrice", "crypto_aes", "rest_api", "algorithms", "hello", "testapi"]:
+                            benchmarks.add(bname)
+            sorted_bm = sorted(list(benchmarks))
+            if not sorted_bm:
+                console.print("[yellow]Không tìm thấy thư mục benchmark riêng biệt nào.[/]")
+                continue
+
+            tbl = Table(box=box.ROUNDED, title="[bold cyan]Danh Sách Benchmark Code Trong Output[/]")
+            tbl.add_column("STT", style="bold yellow", width=6)
+            tbl.add_column("Tên Benchmark", style="bold cyan")
+            tbl.add_column("Variants (.c)", justify="center", width=14)
+            tbl.add_column("Binaries", justify="center", width=12)
+
+            for idx, bm in enumerate(sorted_bm, 1):
+                v_bm = [f for f in glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True) if f"/{bm}/" in f.replace("\\", "/") or os.path.basename(f).startswith(bm + "__")]
+                b_bm = [f for f in glob.glob(os.path.join(BINARIES_DIR, "**", "*"), recursive=True) if os.path.isfile(f) and (f"/{bm}/" in f.replace("\\", "/") or os.path.basename(f).startswith(bm + "__"))]
+                tbl.add_row(str(idx), bm, str(len(v_bm)), str(len(b_bm)))
+            console.print(tbl)
+
+            sel = Prompt.ask("Chọn STT Benchmark cần xóa ([dim]'0' để hủy[/])", default="0").strip()
+            if sel.isdigit() and 1 <= int(sel) <= len(sorted_bm):
+                target_bm = sorted_bm[int(sel) - 1]
+                if Confirm.ask(f"[bold red]Xác nhận xóa toàn bộ output của benchmark '{target_bm}'?[/]", default=False):
+                    for base_d in [VARIANTS_DIR, BINARIES_DIR]:
+                        for root, dirs, files in os.walk(base_d, topdown=False):
+                            for d in dirs:
+                                if d == target_bm:
+                                    shutil.rmtree(os.path.join(root, d), ignore_errors=True)
+                            for f in files:
+                                if f.startswith(target_bm + "__"):
+                                    try:
+                                        os.remove(os.path.join(root, f))
+                                    except Exception:
+                                        pass
+                    console.print(f"[bold green]✔ Đã dọn sạch toàn bộ kết quả của benchmark {target_bm}![/]")
+            else:
+                console.print("[yellow]Đã hủy thao tác xóa theo benchmark.[/]")
+
+        elif choice == "5":
+            render_output_tree()
+
+
 def cmd_interactive():
     """Launch interactive REPL session (Antigravity / Claude Code style)."""
     render_header()
@@ -771,11 +1119,13 @@ def cmd_interactive():
         "  [bold yellow]6[/] hoặc [bold white]evaluate[/]  : [Phase 4] Tính khoảng cách Euclidean & Báo cáo YARA\n\n"
         "[bold cyan]HOẶC CHẠY TỰ ĐỘNG 1 CHẠM[/]\n"
         "  [bold yellow]7[/] hoặc [bold white]run-all[/]   : Tự động chạy toàn bộ chuỗi nghiên cứu (3 ➔ 4 ➔ 5 ➔ 6)\n\n"
+        "[bold cyan]CÔNG CỤ QUẢN LÝ OUTPUT (TREE & CLEANUP)[/]\n"
+        "  [bold yellow]8[/] hoặc [bold white]clean[/]     : Khám phá cây thư mục 5 tầng, xóa chọn lọc hoặc reset output\n\n"
         "[dim]TIỆN ÍCH:[/] [cyan]clear[/] (xóa màn hình)  |  [cyan]back[/] (quay lại)  |  [cyan]exit[/] (thoát)"
     )
     console.print(Panel(
         menu_text,
-        title="[bold cyan]Interactive Shell (REPL) - Chọn số 1-7 hoặc gõ tên lệnh[/]",
+        title="[bold cyan]Interactive Shell (REPL) - Chọn số 1-8 hoặc gõ tên lệnh[/]",
         box=box.ROUNDED,
         border_style="cyan"
     ))
@@ -806,12 +1156,12 @@ def cmd_interactive():
                 cmd_analyze()
             elif base_cmd in ["6", "evaluate"]:
                 cmd_evaluate()
-            elif base_cmd in ["7", "8", "run-all", "run_all"]:
+            elif base_cmd in ["7", "run-all", "run_all"]:
                 console.print("\n[bold cyan]── Bắt đầu Chuỗi Nghiên Cứu Tự Động (Run-All Pipeline) ──[/]")
                 cmd_generate()
 
                 # KIỂM TRA BẮT BUỘC: Stage 1 phải hoàn tất mới chạy tiếp
-                var_files = [f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")] if os.path.exists(VARIANTS_DIR) else []
+                var_files = get_all_variant_files()
                 if not var_files:
                     console.print(Panel(
                         f"[bold red]✘ TẠM DỪNG PIPELINE: Stage 1 (Generation) chưa hoàn thành![/]\n\n"
@@ -829,16 +1179,21 @@ def cmd_interactive():
                 cmd_analyze()
                 cmd_evaluate()
                 cmd_status()
+            elif base_cmd in ["8", "clean", "tree", "prune"]:
+                cmd_clean()
             elif base_cmd == "clear":
                 os.system('cls' if os.name == 'nt' else 'clear')
                 render_header()
             elif base_cmd == "help":
                 console.print(Panel(menu_text, box=box.ROUNDED))
             else:
-                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ số [bold yellow]1-7[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
+                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ số [bold yellow]1-8[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
         except (KeyboardInterrupt, EOFError):
-            console.print("\n[bold yellow]Exiting interactive session...[/]")
+            console.print("\n[bold yellow]Đã nhận lệnh thoát (Ctrl+C / EOF). Hẹn gặp lại![/]")
             break
+        except Exception as e:
+            console.print(f"\n[bold red]✘ Thông báo lỗi:[/] {e}")
+            console.print("[dim yellow]Phiên tương tác vẫn được duy trì an toàn. Bạn có thể chọn bước tiếp theo hoặc gõ 'help'.[/]\n")
 
 
 def main():
@@ -877,27 +1232,40 @@ def main():
     # run-all
     subparsers.add_parser("run-all", help="Execute complete pipeline end-to-end")
 
+    # clean
+    subparsers.add_parser("clean", help="Manage and prune outputs, explore dynamic tree")
+
     args = parser.parse_args()
 
     if args.subcommand == "interactive" or not args.subcommand:
         cmd_interactive()
     elif args.subcommand == "status":
         cmd_status()
+        cmd_interactive()
     elif args.subcommand == "auth":
         cmd_auth(args.username, args.key)
+        cmd_interactive()
     elif args.subcommand == "config":
         cmd_config()
+        cmd_interactive()
     elif args.subcommand == "generate":
         cmd_generate()
+        cmd_interactive()
     elif args.subcommand == "validate":
         cmd_validate()
+        cmd_interactive()
     elif args.subcommand == "analyze":
         cmd_analyze()
+        cmd_interactive()
     elif args.subcommand == "evaluate":
         cmd_evaluate()
+        cmd_interactive()
+    elif args.subcommand == "clean":
+        cmd_clean()
+        cmd_interactive()
     elif args.subcommand == "run-all":
         cmd_generate()
-        var_files = [f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")] if os.path.exists(VARIANTS_DIR) else []
+        var_files = get_all_variant_files()
         if not var_files:
             console.print(Panel(
                 f"[bold red]✘ TẠM DỪNG: Stage 1 chưa có file biến thể trong {VARIANTS_DIR}/.[/]\n"
@@ -905,11 +1273,12 @@ def main():
                 title="[bold red]Pipeline Blocked[/]",
                 border_style="red"
             ))
-            return
-        cmd_validate()
-        cmd_analyze()
-        cmd_evaluate()
-        cmd_status()
+        else:
+            cmd_validate()
+            cmd_analyze()
+            cmd_evaluate()
+            cmd_status()
+        cmd_interactive()
 
 
 if __name__ == "__main__":

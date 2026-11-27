@@ -105,6 +105,27 @@ def get_kernel_id() -> str:
     return expected_id
 
 
+def get_kaggle_cmd() -> list:
+    """Return command list to invoke Kaggle CLI (supports virtualenv, python -m kaggle, or binary)."""
+    import shutil
+    k = shutil.which("kaggle")
+    if k:
+        return [k]
+    scripts_k = os.path.join(os.path.dirname(sys.executable), "Scripts", "kaggle.exe")
+    if os.path.exists(scripts_k):
+        return [scripts_k]
+    exe_k = os.path.join(os.path.dirname(sys.executable), "kaggle.exe")
+    if os.path.exists(exe_k):
+        return [exe_k]
+    try:
+        r = subprocess.run([sys.executable, "-m", "kaggle", "-v"], capture_output=True, text=True)
+        if r.returncode == 0:
+            return [sys.executable, "-m", "kaggle"]
+    except Exception:
+        pass
+    return ["kaggle"]
+
+
 def get_kaggle_env(cfg: dict = None) -> dict:
     """Ensure ~/.kaggle credentials exist and return os.environ supporting both New and Legacy Kaggle CLI."""
     if cfg is None:
@@ -187,14 +208,15 @@ def push_notebook():
     ))
 
     with console.status("[bold green]Uploading code and metadata to Kaggle...", spinner="dots"):
-        res = subprocess.run(["kaggle", "kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=get_kaggle_env())
+        res = subprocess.run(get_kaggle_cmd() + ["kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=get_kaggle_env())
 
     if res.returncode == 0:
         console.print(f"[bold green]✔ Kernel pushed successfully![/]\n[dim]{res.stdout.strip()}[/]")
+        return True
     else:
         err = res.stderr.strip() or res.stdout.strip() or f"Process exited with code {res.returncode}"
         console.print(f"[bold red]✘ Failed to push kernel:[/] {err}", style="red")
-        sys.exit(1)
+        return False
 
 
 def watch_kernel(kernel_id: str = None, poll_interval: int = 15):
@@ -214,7 +236,7 @@ def watch_kernel(kernel_id: str = None, poll_interval: int = 15):
         task = progress.add_task("[yellow]Querying initial status...", total=None)
 
         while True:
-            res = subprocess.run(["kaggle", "kernels", "status", kernel_id], capture_output=True, text=True, env=get_kaggle_env())
+            res = subprocess.run(get_kaggle_cmd() + ["kernels", "status", kernel_id], capture_output=True, text=True, env=get_kaggle_env())
             status_text = res.stdout.strip() if res.returncode == 0 else (res.stderr.strip() or res.stdout.strip() or "unknown")
 
             # Parse status
@@ -231,7 +253,7 @@ def watch_kernel(kernel_id: str = None, poll_interval: int = 15):
             elif "error" in status_text.lower() or "cancel" in status_text.lower():
                 progress.update(task, description=f"[bold red]✘ Job Failed: {status_text}[/]")
                 console.print(f"\n[bold red]✘ Kaggle execution terminated with error: {status_text}[/]")
-                sys.exit(1)
+                return False
 
             time.sleep(poll_interval)
 
@@ -250,12 +272,12 @@ def pull_results(kernel_id: str = None):
     ))
 
     with console.status("[bold green]Fetching artifacts from Kaggle...", spinner="arrow3"):
-        res = subprocess.run(["kaggle", "kernels", "output", kernel_id, "-p", VARIANTS_DIR], capture_output=True, text=True, env=get_kaggle_env())
+        res = subprocess.run(get_kaggle_cmd() + ["kernels", "output", kernel_id, "-p", VARIANTS_DIR], capture_output=True, text=True, env=get_kaggle_env())
 
     if res.returncode != 0:
         err = res.stderr.strip() or res.stdout.strip() or f"Process exited with code {res.returncode}"
         console.print(f"[bold red]✘ Error downloading output:[/] {err}")
-        sys.exit(1)
+        return False
 
     console.print(f"[dim]{res.stdout.strip()}[/]")
 
@@ -276,19 +298,48 @@ def pull_results(kernel_id: str = None):
                     z.extract(member, VARIANTS_DIR)
                     progress.advance(extract_task)
 
-    # Summary table of pulled variants
-    variants = [f for f in os.listdir(VARIANTS_DIR) if f.endswith(".c")]
-    table = Table(title=f"Extracted Variants ({len(variants)} files)", border_style="green")
-    table.add_column("Filename", style="cyan")
-    table.add_column("Size (Bytes)", style="magenta")
+    # Clean up non-variant temporary noise pulled from Kaggle root if any
+    for noisy in ["source", "prompts", "variants"]:
+        noisy_dir = os.path.join(VARIANTS_DIR, noisy)
+        if os.path.isdir(noisy_dir):
+            import shutil
+            shutil.rmtree(noisy_dir, ignore_errors=True)
 
-    for v in sorted(variants)[:10]:
-        v_path = os.path.join(VARIANTS_DIR, v)
-        table.add_row(v, str(os.path.getsize(v_path)))
-    if len(variants) > 10:
-        table.add_row(f"... and {len(variants) - 10} more files", "...")
+    # Summary tree of pulled variants
+    from rich.tree import Tree
+    import glob
+    variants = sorted(glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True))
+    if variants:
+        root_tree = Tree(f"[bold cyan]{VARIANTS_DIR}[/] ([bold green]{len(variants)} total variants[/])")
+        tree_dict = {}
+        for v in variants:
+            rel = os.path.relpath(v, VARIANTS_DIR)
+            parts = rel.replace("\\", "/").split("/")
+            if len(parts) >= 5:
+                d_name, m_name, s_name, f_name, fname = parts[0], parts[1], parts[2], parts[3], parts[4]
+                tree_dict.setdefault(d_name, {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault(f_name, []).append((fname, os.path.getsize(v)))
+            elif len(parts) == 4:
+                m_name, s_name, f_name, fname = parts[0], parts[1], parts[2], parts[3]
+                tree_dict.setdefault("archive", {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault(f_name, []).append((fname, os.path.getsize(v)))
+            elif len(parts) == 3:
+                m_name, s_name, fname = parts[0], parts[1], parts[2]
+                tree_dict.setdefault("archive", {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault("general", []).append((fname, os.path.getsize(v)))
+            else:
+                tree_dict.setdefault("root", {}).setdefault("general", {}).setdefault("general", {}).setdefault("flat", []).append((parts[-1], os.path.getsize(v)))
 
-    console.print(table)
+        for d, models in tree_dict.items():
+            d_branch = root_tree.add(f"[bold magenta]📅 {d}/[/]")
+            for m, srcs in models.items():
+                m_branch = d_branch.add(f"[bold yellow]🤖 {m}/[/]")
+                for s, focuses in srcs.items():
+                    s_branch = m_branch.add(f"[bold green]📄 {s}/[/]")
+                    for f, f_list in focuses.items():
+                        f_branch = s_branch.add(f"[cyan]🎯 {f}/[/] [dim]({len(f_list)} files)[/]")
+                        for fname, fsize in f_list:
+                            f_branch.add(f"[white]{fname}[/] [dim magenta]({fsize} B)[/]")
+        console.print(Panel(root_tree, title="[bold green]Extracted Dynamic Variants Tree[/]", box=box.ROUNDED))
+    else:
+        console.print(f"[yellow]No .c variants found in {VARIANTS_DIR}[/]")
     console.print(f"\n[bold green]✔ All variants ready in {VARIANTS_DIR}![/]")
     console.print("[yellow]Next step: Run 'python run_pipeline.py --step all' to validate and measure![/]")
 

@@ -67,32 +67,51 @@ def test_binary(binary_path: str, tests_json_path: str, baseline_path: str = Non
     }
 
 
-def test_all_binaries(binaries_dir: str, tests_dir: str, results_dir: str) -> list:
-    """Run tests for all compiled variants."""
+def test_all_binaries(binaries_dir: str, tests_dir: str, results_dir: str, date_str: str = None) -> list:
+    """Run tests for all compiled variants, supporting recursive tree binaries and archiving by date."""
+    import glob
+    from datetime import datetime
+    date_str = date_str or datetime.now().strftime("%Y-%m-%d")
+    date_res_dir = os.path.join(results_dir, date_str)
     os.makedirs(results_dir, exist_ok=True)
+    os.makedirs(date_res_dir, exist_ok=True)
     results = []
 
-    bin_files = sorted([f for f in os.listdir(binaries_dir) if not f.endswith(".csv") and not f.endswith(".json")])
-    for b in bin_files:
-        if "__ORIGINAL" in b:
+    seen = set()
+    bin_targets = []
+    # Search all binaries recursively
+    for f in sorted(glob.glob(os.path.join(binaries_dir, "**", "*"), recursive=True)):
+        if not os.path.isfile(f) or f.endswith((".csv", ".json", ".gitkeep", ".yar", ".log")):
             continue
-        bin_path = os.path.join(binaries_dir, b)
-        if not os.path.isfile(bin_path):
+        b = os.path.basename(f)
+        if "__ORIGINAL" in b or b.startswith(".") or b in seen:
             continue
+        seen.add(b)
+        bin_targets.append((b, f))
 
+    for b, bin_path in bin_targets:
         src_name = b.split("__")[0]
         test_file = os.path.join(tests_dir, f"{src_name}.json")
         baseline = os.path.join(binaries_dir, f"{src_name}__ORIGINAL")
+        if not os.path.exists(baseline):
+            # Check baseline inside date_bin_dir/baseline
+            cands = glob.glob(os.path.join(binaries_dir, "**", f"{src_name}__ORIGINAL"), recursive=True)
+            if cands:
+                baseline = cands[0]
 
         res = test_binary(bin_path, test_file, baseline)
         results.append(res)
 
-    csv_path = os.path.join(results_dir, "test_status.csv")
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=["binary", "source", "passed", "total", "status", "weak"])
-        writer.writeheader()
-        writer.writerows(results)
+    for target_dir in [results_dir, date_res_dir]:
+        csv_path = os.path.join(target_dir, "test_status.csv")
+        try:
+            with open(csv_path, "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=["binary", "source", "passed", "total", "status", "weak"])
+                writer.writeheader()
+                writer.writerows(results)
+        except Exception:
+            pass
 
     passed_count = sum(1 for r in results if r["status"] == "pass")
-    print(f"[Tester] Evaluated {len(results)} variants ({passed_count} passed). Report -> {csv_path}")
+    print(f"[Tester] Evaluated {len(results)} variants ({passed_count} passed). Reports -> {results_dir}/test_status.csv & {date_res_dir}/")
     return results

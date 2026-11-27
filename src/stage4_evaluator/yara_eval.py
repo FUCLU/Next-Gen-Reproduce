@@ -87,21 +87,32 @@ def scan_native(binary_path: str) -> list:
     return matched
 
 
-def evaluate_yara(binaries_dir: str, results_dir: str) -> list:
-    """Run offline signature detector harness on all compiled binaries."""
+def evaluate_yara(binaries_dir: str, results_dir: str, date_str: str = None) -> list:
+    """Run offline signature detector harness on all compiled binaries recursively and archive by date."""
+    import glob
+    from datetime import datetime
+    date_str = date_str or datetime.now().strftime("%Y-%m-%d")
+    date_res_dir = os.path.join(results_dir, date_str)
     os.makedirs(results_dir, exist_ok=True)
+    os.makedirs(date_res_dir, exist_ok=True)
+
     rule_file = os.path.join(results_dir, "benchmark_rules.yar")
     with open(rule_file, "w", encoding="utf-8") as f:
         f.write(SAMPLE_YARA_RULES)
 
     records = []
-    bin_files = sorted([f for f in os.listdir(binaries_dir) if not f.endswith(".csv") and not f.endswith(".json") and not f.endswith(".yar") and not f.endswith(".gitkeep")])
-
-    for b in bin_files:
-        bin_path = os.path.join(binaries_dir, b)
-        if not os.path.isfile(bin_path):
+    seen = set()
+    bin_targets = []
+    for f in sorted(glob.glob(os.path.join(binaries_dir, "**", "*"), recursive=True)):
+        if not os.path.isfile(f) or f.endswith((".csv", ".json", ".yar", ".gitkeep", ".log")):
             continue
+        b = os.path.basename(f)
+        if b.startswith(".") or b in seen:
+            continue
+        seen.add(b)
+        bin_targets.append((b, f))
 
+    for b, bin_path in bin_targets:
         matched_rules = []
         # 1. Try external YARA binary if present
         try:
@@ -122,11 +133,15 @@ def evaluate_yara(binaries_dir: str, results_dir: str) -> list:
             "matched_rules": ";".join(matched_rules)
         })
 
-    out_csv = os.path.join(results_dir, "yara_detection.csv")
-    with open(out_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=["binary", "detected", "matched_rules_count", "matched_rules"])
-        writer.writeheader()
-        writer.writerows(records)
+    for target_dir in [results_dir, date_res_dir]:
+        out_csv = os.path.join(target_dir, "yara_detection.csv")
+        try:
+            with open(out_csv, "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=["binary", "detected", "matched_rules_count", "matched_rules"])
+                writer.writeheader()
+                writer.writerows(records)
+        except Exception:
+            pass
 
-    print(f"[YARA] Evaluated {len(records)} binaries. Report -> {out_csv}")
+    print(f"[YARA] Evaluated {len(records)} binaries. Reports -> {results_dir}/yara_detection.csv & {date_res_dir}/")
     return records
