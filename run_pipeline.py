@@ -11,9 +11,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 
 from cli import (
-    cmd_status, cmd_generate, cmd_validate,
-    cmd_analyze, cmd_evaluate, cmd_interactive,
-    get_all_variant_files
+    cmd_status, cmd_baselines, cmd_binary_llm, cmd_generate, cmd_validate,
+    cmd_analyze, cmd_evaluate, cmd_report, cmd_interactive,
 )
 
 
@@ -24,45 +23,68 @@ def main():
     )
     parser.add_argument(
         "--step",
-        choices=["status", "generate", "validate", "analyze", "evaluate", "all"],
+        choices=["status", "baselines", "bin-llm", "generate", "validate", "analyze", "evaluate", "report", "traditional", "all"],
         default="status",
         help="Pipeline phase to execute (default: status)\n"
-             "  status   : View system & research phase dashboard\n"
-             "  generate : Phase 1 - Metamorphic variant generation\n"
-             "  validate : Phase 2 - GCC -O2 & functional testing\n"
-             "  analyze  : Phase 3 - Radare2 metrics & strace syscalls\n"
-             "  evaluate : Phase 4 - Euclidean divergence & YARA report\n"
-             "  all      : Execute 1 ➔ 2 ➔ 3 ➔ 4 sequentially"
+             "  status      : View system & research phase dashboard\n"
+             "  generate    : Phase 1a - LLM Metamorphic variant generation (Source-level)\n"
+             "  bin-llm     : Phase 1b - Exploratory Binary-Level LLM Mutation (objdump + Keystone)\n"
+             "  baselines   : Phase 1c - Non-LLM Traditional Baselines (Compiler Flags + MetaMe)\n"
+             "  validate    : Phase 2  - Method-specific checklist, compile & functional testing\n"
+             "  analyze     : Phase 3  - Radare2 metrics & strace syscalls\n"
+             "  evaluate    : Phase 4  - Euclidean divergence, charts & YARA report\n"
+             "  report      : View comprehensive evaluation summary (completed vs unrun)\n"
+             "  traditional : Run full non-LLM baseline pipeline (baselines -> validate -> analyze -> evaluate)\n"
+             "  all         : Run baselines + LLM generate -> validate -> analyze -> evaluate"
+    )
+    parser.add_argument(
+        "--targets",
+        choices=["paper_core", "all"],
+        default="paper_core",
+        help="Benchmark target set for baselines (default: paper_core)"
+    )
+    parser.add_argument(
+        "--batch",
+        action="store_true",
+        help="Exit after step finishes without opening the interactive REPL"
     )
     args = parser.parse_args()
 
     if args.step == "status":
         cmd_status()
+    elif args.step == "baselines":
+        cmd_baselines(auto_confirm=True, target_mode=args.targets)
+    elif args.step == "bin-llm":
+        cmd_binary_llm(auto_confirm=True, target_mode=args.targets)
     elif args.step == "generate":
         cmd_generate()
     elif args.step == "validate":
-        cmd_validate()
+        cmd_validate(auto_confirm=True)
     elif args.step == "analyze":
-        cmd_analyze()
+        cmd_analyze(auto_confirm=True)
     elif args.step == "evaluate":
-        cmd_evaluate()
+        cmd_evaluate(auto_confirm=True)
+    elif args.step == "report":
+        cmd_report()
+    elif args.step == "traditional":
+        cmd_baselines(auto_confirm=True, target_mode=args.targets)
+        cmd_validate(auto_confirm=True)
+        cmd_analyze(auto_confirm=True)
+        cmd_evaluate(auto_confirm=True)
+        cmd_report()
     elif args.step == "all":
+        cmd_baselines(auto_confirm=True, target_mode=args.targets)
         cmd_generate()
-        var_files = get_all_variant_files()
-        if not var_files:
-            print("\n[!] Tạm dừng pipeline: Stage 1 chưa có biến thể trong variants/.")
-            print("[!] Vui lòng hoàn thành Stage 1 trên Kaggle và kéo biến thể về trước khi chạy Stage 2, 3, 4.")
-        else:
-            cmd_validate()
-            cmd_analyze()
-            cmd_evaluate()
-            cmd_status()
+        cmd_validate(auto_confirm=True)
+        cmd_analyze(auto_confirm=True)
+        cmd_evaluate(auto_confirm=True)
+        cmd_report()
 
-    # Tự động duy trì phiên làm việc tương tác (REPL) cho người dùng
-    try:
-        cmd_interactive()
-    except (KeyboardInterrupt, EOFError):
-        pass
+    if not args.batch:
+        try:
+            cmd_interactive()
+        except (KeyboardInterrupt, EOFError):
+            pass
 
 
 if __name__ == "__main__":

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nextgen.binary_patch.v1",
+  "title": "BinaryPatchArray",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["addr", "new", "reason"],
+    "properties": {
+      "addr": {
+        "type": "string",
+        "pattern": "^0x[0-9a-fA-F]+$"
+      },
+      "new": {
+        "type": "string",
+        "minLength": 2
+      },
+      "reason": {
+        "type": "string"
+      },
+      "preserves_flags": {
+        "type": "boolean"
+      }
+    }
+  }
+}

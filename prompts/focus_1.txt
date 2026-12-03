@@ -1,1 +1,0 @@
-Change for→while loops, int→long variables, rename all variables

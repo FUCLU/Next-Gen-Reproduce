@@ -3,10 +3,12 @@ metrics_r2.py: Radare2 static binary analysis engine.
 Computes the 8 structural metrics (m1 to m8) in two modes:
   1. Paper Mode: Replicates author's original extraction logic (for direct paper comparison).
   2. Fixed Mode: Correct, bug-fixed extraction using precise instruction types & proper CC.
+Also computes binary file size, SHA-256 fingerprint, r2 magnification ratio, and deltas vs ORIGINAL.
 """
 import os
 import csv
 import json
+import hashlib
 import r2pipe
 
 # Paper's substring sets (has substring match bugs like "or" in "mov dword")
@@ -21,6 +23,43 @@ CATS_PAPER = {
 T_CF = {"jmp", "cjmp", "ujmp", "call", "ucall", "ret", "rjmp", "icall", "ircall"}
 T_MOV = {"mov", "lea", "push", "upush", "rpush", "pop", "load", "store", "xchg", "cmov"}
 T_ALU = {"add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr", "sar", "not", "neg", "cmp", "acmp", "abs"}
+
+SKIP_EXTS = (".csv", ".json", ".jsonl", ".gitkeep", ".yar", ".log", ".md", ".txt", ".png")
+
+
+def _file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _parse_binary_identity(b_name: str, meta: dict) -> dict:
+    """Infer type, model, focus, seed from metadata or standardized binary naming."""
+    if "__ORIGINAL" in b_name:
+        return {"type": "ORIGINAL", "model": "gcc-O2 (ORIGINAL)", "focus": "baseline", "seed": "-"}
+
+    parts = b_name.split("__")
+    if len(parts) >= 3 and parts[1] == "compiler":
+        tag = parts[2]
+        return {"type": "COMPILER_FLAG", "model": f"gcc-{tag}", "focus": tag, "seed": "deterministic"}
+    if len(parts) >= 3 and parts[1] == "metame":
+        tag = parts[2]
+        return {"type": "METAME", "model": "MetaMe", "focus": "binary_asm", "seed": tag}
+    if len(parts) >= 4 and parts[1] == "binllm":
+        return {"type": "BINARY_LLM", "model": parts[2], "focus": "binary_asm", "seed": parts[3]}
+
+    m_info = meta.get(b_name, {})
+    model = m_info.get("model", parts[1] if len(parts) >= 2 else "")
+    focus = m_info.get("focus", "")
+    seed = m_info.get("seed", "")
+    if not focus and len(parts) >= 3 and parts[2].startswith("f"):
+        focus = parts[2][1:]
+    if not seed and len(parts) >= 4 and parts[3].startswith("s"):
+        seed = parts[3][1:]
+    vtype = m_info.get("type", "LLM")
+    return {"type": vtype, "model": model, "focus": str(focus), "seed": str(seed)}
 
 
 def extract_metrics(binary_path: str) -> tuple:
@@ -41,9 +80,7 @@ def extract_metrics(binary_path: str) -> tuple:
     P = dict(n=0, cf=0, mov=0, alu=0, mem=0, cc=0)
     for f in fns:
         bb = r2.cmdj(f"afbj @ {f['offset']}") or []
-        # Author only counted basic blocks with jump edge != -1
         P["cc"] += max(sum(1 for b in bb if b.get("jump", -1) != -1) - len(bb) + 2, 0)
-        # Author disassembled per-function window without size limit
         disasm_list = r2.cmdj(f"pdj @ {f['offset']}") or []
         for item in disasm_list:
             if "opcode" in item:
@@ -93,20 +130,25 @@ def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str
     os.makedirs(date_res_dir, exist_ok=True)
     rows = []
 
-    # Read generation metadata if exists
+    # Read LLM and traditional metadata if present
     meta = {}
-    if metadata_path and os.path.exists(metadata_path):
-        with open(metadata_path, "r", encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    item = json.loads(line)
-                    base_key = os.path.basename(item.get("file", ""))[:-2]
-                    meta[base_key] = item
+    meta_candidates = [metadata_path, os.path.join(results_dir, "traditional_metadata.jsonl")]
+    for mp in meta_candidates:
+        if mp and os.path.exists(mp):
+            with open(mp, "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        item = json.loads(line)
+                        key = item.get("binary") or (os.path.basename(item.get("file", ""))[:-2])
+                        if key:
+                            meta[key] = item
 
     seen = set()
     bin_targets = []
-    for f in sorted(glob.glob(os.path.join(binaries_dir, "**", "*"), recursive=True)):
-        if not os.path.isfile(f) or f.endswith((".csv", ".json", ".gitkeep", ".yar", ".log")):
+    all_bin_files = glob.glob(os.path.join(binaries_dir, "**", "*"), recursive=True)
+    all_bin_files.sort(key=lambda p: (0 if os.path.dirname(os.path.abspath(p)) == os.path.abspath(binaries_dir) else 1, -os.path.getmtime(p) if os.path.isfile(p) else 0, p))
+    for f in all_bin_files:
+        if not os.path.isfile(f) or f.endswith(SKIP_EXTS):
             continue
         b = os.path.basename(f)
         if b.startswith(".") or b in seen:
@@ -114,24 +156,51 @@ def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str
         seen.add(b)
         bin_targets.append((b, f))
 
+    from src.stage2_validator.tester import filter_binaries_by_phase2
+    bin_targets, excluded = filter_binaries_by_phase2(bin_targets, results_dir)
+    if excluded:
+        print(f"[Filter] Phase 2 excluded {len(excluded)} failed binaries from Stage 3 metrics: {excluded}")
+
     for b, bin_path in bin_targets:
         p_vec, f_vec = extract_metrics(bin_path)
-        m_info = meta.get(b, {})
+        ident = _parse_binary_identity(b, meta)
         source_name = b.split("__")[0]
+        fsize = os.path.getsize(bin_path)
+        sha16 = _file_sha256(bin_path)[:16]
+        mag = round(p_vec[0] / max(f_vec[0], 1.0), 2)
 
         row = {
             "binary": b,
             "source": source_name,
-            "type": "ORIGINAL" if "__ORIGINAL" in b else "VARIANT",
-            "model": m_info.get("model", "ORIGINAL" if "__ORIGINAL" in b else ""),
-            "focus": m_info.get("focus", ""),
-            "seed": m_info.get("seed", ""),
+            "type": ident["type"],
+            "model": ident["model"],
+            "focus": ident["focus"],
+            "seed": ident["seed"],
+            "file_size_bytes": fsize,
+            "sha256_16": sha16,
+            "r2_m1_magnification": mag,
             # 8 metrics (paper logic)
             **{f"paper_m{i+1}": p_vec[i] for i in range(8)},
             # 8 metrics (fixed logic)
-            **{f"fixed_m{i+1}": f_vec[i] for i in range(8)}
+            **{f"fixed_m{i+1}": f_vec[i] for i in range(8)},
         }
         rows.append(row)
+
+    # Enrich rows with deltas relative to each source's ORIGINAL
+    originals = {r["source"]: r for r in rows if r["type"] == "ORIGINAL"}
+    for r in rows:
+        base = originals.get(r["source"])
+        if base:
+            b_m1 = max(base["fixed_m1"], 1.0)
+            r["delta_fixed_m1_pct"] = round(100.0 * (r["fixed_m1"] - base["fixed_m1"]) / b_m1, 2)
+            r["delta_fixed_m6"] = int(r["fixed_m6"] - base["fixed_m6"])
+            r["delta_fixed_m7"] = int(r["fixed_m7"] - base["fixed_m7"])
+            r["hash_changed_vs_base"] = (r["sha256_16"] != base["sha256_16"])
+        else:
+            r["delta_fixed_m1_pct"] = 0.0
+            r["delta_fixed_m6"] = 0
+            r["delta_fixed_m7"] = 0
+            r["hash_changed_vs_base"] = False
 
     for target_dir in [results_dir, date_res_dir]:
         out_csv = os.path.join(target_dir, "metrics.csv")
@@ -144,5 +213,5 @@ def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str
             except Exception:
                 pass
 
-    print(f"[Analyzer] Measured 8 metrics on {len(rows)} binaries -> {results_dir}/metrics.csv & {date_res_dir}/")
+    print(f"[Analyzer] Measured 8 metrics (Paper + Fixed) on {len(rows)} binaries -> {results_dir}/metrics.csv & {date_res_dir}/")
     return rows

@@ -22,6 +22,7 @@ try:
     from rich.panel import Panel
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, DownloadColumn, TimeRemainingColumn
     from rich.table import Table
+    from rich import box
 except ImportError:
     # Graceful fallback if rich is not yet installed in venv
     print("[!] Installing 'rich', 'kaggle', 'six' for beautiful UI output...")
@@ -30,6 +31,7 @@ except ImportError:
     from rich.panel import Panel
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, DownloadColumn, TimeRemainingColumn
     from rich.table import Table
+    from rich import box
 
 console = Console()
 
@@ -356,7 +358,7 @@ def pull_dataset_checkpoint(dataset_id: str = "luhngfuc/nextgen-variants-checkpo
     ))
 
     with console.status("[bold green]Downloading checkpoint dataset...", spinner="dots"):
-        res = subprocess.run(["kaggle", "datasets", "download", "-d", dataset_id, "-p", VARIANTS_DIR, "--unzip"], capture_output=True, text=True, env=get_kaggle_env())
+        res = subprocess.run(get_kaggle_cmd() + ["datasets", "download", "-d", dataset_id, "-p", VARIANTS_DIR, "--unzip"], capture_output=True, text=True, env=get_kaggle_env())
 
     if res.returncode == 0:
         console.print(f"[bold green]✔ Checkpoint dataset downloaded and unzipped successfully![/]")

@@ -1,0 +1,27 @@
+Perform a semantics-preserving C99 source-to-source metamorphic transformation on the benchmark below.
+
+### 1. Transformation Focus
+{focus}
+
+### 2. Benchmark Input / Output & Build Contract (`{source_name}`)
+{io_contract}
+
+### 3. Required Output Schema
+Return your response using the exact tagged schema below (compatible with `{schema_id}`):
+<think>
+1. List the headers, feature macros, `#ifndef TEST_MODE` guards, external library calls, and exact I/O strings/exit codes from the contract that must remain invariant.
+2. Plan the structural transformations matching the Transformation Focus without changing observable behavior or edge cases.
+</think>
+<manifest>
+{output_schema_example}
+</manifest>
+<c_code>
+```c
+/* COMPLETE standalone compilable C99 file here — no placeholders or omitted functions */
+```
+</c_code>
+
+### 4. Original C Source Code
+```c
+{code}
+```

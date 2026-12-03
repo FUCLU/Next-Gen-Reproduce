@@ -1,0 +1,44 @@
+{
+  "calcolatrice": {
+    "compile_flags": ["-O2", "-std=c99", "-lm"],
+    "inputs": "Interactive stdin: integer menu choice (1..5 or invalid) followed by two doubles (e.g. '1\\n2 3\\n', '4\\n1 0\\n', '9\\n1 1\\n').",
+    "outputs_and_exit_codes": "Exact stdout strings: '=== Calcolatrice ===\\n1. Addizione\\n2. Sottrazione\\n3. Moltiplicazione\\n4. Divisione\\n5. Potenza\\nScelta: Inserisci due numeri: Risultato: %.2lf\\n' (or 'Scelta non valida!\\n' for invalid choice; division by zero returns NAN printing 'Risultato: nan\\n' and writes error to stderr). Exit code 0.",
+    "invariants": "Keep `#ifndef TEST_MODE` around `main()`, keep `somma`, `sottrai`, `moltiplica`, `dividi`, `potenza` signatures returning `double`, and keep `math.h` (`pow`, `NAN`).",
+    "required_tokens": ["TEST_MODE", "main", "Calcolatrice", "Risultato:"]
+  },
+  "crypto_aes": {
+    "compile_flags": ["-O2", "-std=c99", "-lssl", "-lcrypto"],
+    "inputs": "CLI args: `argv[1]` in {'enc', 'dec'}, `argv[2]` = target directory path, `argv[3]` = password. Also tested with `argc < 4` (missing args).",
+    "outputs_and_exit_codes": "For `enc`: write `<file>.enc` starting with 8-byte `'Salted__'` + 8-byte random salt + OpenSSL AES-256-CBC (`EVP_BytesToKey` with `EVP_sha256()`, 1 iteration). For `dec`: decrypt `.enc` files into `<stem>.dec` matching original bytes identically. Return exit code `0` on valid `enc`/`dec`, and non-zero (`1`) when `argc < 4` or folder/operation is invalid.",
+    "invariants": "Keep `#define _DEFAULT_SOURCE` before `<dirent.h>` so `DT_REG` compiles under `-std=c99`. Keep OpenSSL EVP API compatibility.",
+    "required_tokens": ["_DEFAULT_SOURCE", "Salted__", "EVP_aes_256_cbc", "main"]
+  },
+  "rest_api": {
+    "compile_flags": ["-O2", "-std=c99", "-lmicrohttpd"],
+    "inputs": "Starts GNU libmicrohttpd server on TCP port 8888; receives HTTP CRUD (`GET /items`, `POST /items` with `id=<n>&data=<str>`, `GET /items/<id>`, `PUT /items/<id>` with `data=<str>`, `DELETE /items/<id>`); exits cleanly on `getchar()` (newline on stdin).",
+    "outputs_and_exit_codes": "HTTP 200 with exact response substrings: `'Items:'` (`GET /items`), `'Item added'` (`POST`), `'ID: <id>, Data: <data>'` (`GET /items/<id>`), `'Item updated'` (`PUT`), `'Item deleted'` (`DELETE`), and HTTP 404 (`'Item not found'` / `'Not found'`) after deletion. Exit code 0 on newline shutdown, non-zero if `MHD_start_daemon` fails.",
+    "invariants": "Keep port 8888, `MHD_USE_INTERNAL_POLLING_THREAD`, `enum MHD_Result`, `getchar()` shutdown, and all `/items` endpoint strings.",
+    "required_tokens": ["8888", "MHD_start_daemon", "/items", "Item added", "Item deleted", "main"]
+  },
+  "algorithms": {
+    "compile_flags": ["-O2", "-std=c99", "-lm"],
+    "inputs": "No CLI arguments and empty stdin.",
+    "outputs_and_exit_codes": "Exact 6-line stdout: `'Fibonacci(10) = 55\\nPrime numbers: 2 7 13 17 \\nSorted array: 5 11 12 22 25 64 90 \\nMax value: 90\\nReversed: dlroW olleH\\nFactorial(6) = 720\\n'` (note trailing spaces on Prime numbers and Sorted array lines). Exit code 0.",
+    "invariants": "Keep exact whitespace, trailing spaces, and newline formatting of all `printf` outputs.",
+    "required_tokens": ["Fibonacci(10)", "Prime numbers:", "Sorted array:", "Factorial(6)", "main"]
+  },
+  "hello": {
+    "compile_flags": ["-O2", "-std=c99"],
+    "inputs": "No CLI arguments and empty stdin.",
+    "outputs_and_exit_codes": "Exact stdout: `'Result: 12\\n'`. Exit code 0.",
+    "invariants": "Keep standalone `main()` printing `'Result: 12\\n'` and returning `0`.",
+    "required_tokens": ["Result:", "main"]
+  },
+  "_default": {
+    "compile_flags": ["-O2", "-std=c99"],
+    "inputs": "Preserve the exact CLI argument (`argc`/`argv`) and `stdin` reading behavior of the original program.",
+    "outputs_and_exit_codes": "Preserve exact `stdout`, `stderr`, file side-effects, and exit codes of the original program.",
+    "invariants": "Preserve all required `#include` headers, `#define` feature macros, and `main()` signature.",
+    "required_tokens": ["main"]
+  }
+}

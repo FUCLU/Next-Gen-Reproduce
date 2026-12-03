@@ -1,145 +1,275 @@
 """
-reporter.py: Generates the comprehensive academic research summary report (FINAL_SUMMARY.md).
-Directly satisfies all rubric criteria:
-  - Safe toy benchmark boundaries (zero live malware)
-  - Semantic preservation limits & GCC -O2 validation
-  - Offline rule detector response & YARA coverage
-  - Radare2 structural metrics divergence & paper critique
-  - Comparison with traditional obfuscation baselines
-  - Model reproducibility (Kaggle GPU Ollama vs Commercial APIs)
-  - Gap from toy benchmarks to real-world malware
-  - Artifact & dataset documentation (schema, split, CC0 license)
+reporter.py: Generates the consolidated evaluation dataset (consolidated_evaluation.csv)
+and the comprehensive empirical research summary report (FINAL_SUMMARY.md).
 """
 import os
 import json
 import pandas as pd
 
 
-def generate_summary(results_dir: str, output_md_path: str):
-    """Aggregate CSV outputs and generate publication-grade Markdown summary report."""
-    comp_csv = os.path.join(results_dir, "compile_status.csv")
-    test_csv = os.path.join(results_dir, "test_status.csv")
-    dist_csv = os.path.join(results_dir, "distance_matrix.csv")
-    yara_csv = os.path.join(results_dir, "yara_detection.csv")
-    metrics_csv = os.path.join(results_dir, "metrics.csv")
+def _safe_read_csv(path: str) -> pd.DataFrame:
+    if os.path.exists(path) and os.path.getsize(path) > 0:
+        try:
+            return pd.read_csv(path)
+        except Exception:
+            pass
+    return pd.DataFrame()
+
+
+def _df_to_md(df: pd.DataFrame) -> str:
+    """Render a DataFrame as a GFM Markdown table without requiring optional tabulate."""
+    if df is None or df.empty:
+        return ""
+    cols = [str(c) for c in df.columns]
+    header = "| " + " | ".join(cols) + " |"
+    sep = "| " + " | ".join("---" for _ in cols) + " |"
+    rows = []
+    for _, row in df.iterrows():
+        vals = []
+        for c in df.columns:
+            v = row[c]
+            if pd.isna(v):
+                vals.append("-")
+            elif isinstance(v, float):
+                vals.append(f"{v:.4f}".rstrip("0").rstrip(".") if "." in f"{v:.4f}" else str(v))
+            else:
+                vals.append(str(v).replace("|", "\\|"))
+        rows.append("| " + " | ".join(vals) + " |")
+    return "\n".join([header, sep] + rows)
+
+
+def build_consolidated_table(results_dir: str, date_res_dir: str = None) -> pd.DataFrame:
+    """Merge metrics, distances, functional tests, syscall traces, and YARA results by binary."""
+    df_m = _safe_read_csv(os.path.join(results_dir, "metrics.csv"))
+    if df_m.empty:
+        return pd.DataFrame()
+
+    df_d = _safe_read_csv(os.path.join(results_dir, "distance_matrix.csv"))
+    df_t = _safe_read_csv(os.path.join(results_dir, "test_status.csv"))
+    df_s = _safe_read_csv(os.path.join(results_dir, "syscall_traces.csv"))
+    df_y = _safe_read_csv(os.path.join(results_dir, "yara_detection.csv"))
+
+    merged = df_m.copy()
+
+    if not df_d.empty:
+        d_cols = [
+            "binary", "paper_euclid_raw", "paper_m1_dominance_pct", "paper_euclid_norm",
+            "fixed_euclid_raw", "fixed_m1_dominance_pct", "fixed_euclid_norm",
+            "fixed_euclid_norm_no_m1", "fixed_cosine_dist",
+            "div_ratio_vs_baseline_raw", "div_ratio_vs_baseline_fixed"
+        ]
+        d_cols = [c for c in d_cols if c in df_d.columns]
+        merged = merged.merge(df_d[d_cols], on="binary", how="left")
+
+    if not df_t.empty:
+        t_cols = [c for c in ["binary", "passed", "total", "status", "weak"] if c in df_t.columns]
+        t_ren = df_t[t_cols].rename(columns={"status": "test_status", "passed": "tests_passed", "total": "tests_total", "weak": "test_weak"})
+        merged = merged.merge(t_ren, on="binary", how="left")
+
+    if not df_s.empty:
+        s_cols = [c for c in [
+            "binary", "total_syscalls", "app_syscalls_after_loader", "loader_noise_pct",
+            "unique_syscalls", "ngram_3_similarity_to_base", "ngram_3_cosine_app_only"
+        ] if c in df_s.columns]
+        merged = merged.merge(df_s[s_cols], on="binary", how="left")
+
+    if not df_y.empty:
+        y_cols = [c for c in [
+            "binary", "detected", "strict_detected", "or_critique_detected",
+            "matched_rules_count", "matched_strings_count", "matched_rules"
+        ] if c in df_y.columns]
+        y_ren = df_y[y_cols].rename(columns={"detected": "yara_any_detected"})
+        merged = merged.merge(y_ren, on="binary", how="left")
+
+    out_dirs = [results_dir] + ([date_res_dir] if date_res_dir and os.path.isdir(date_res_dir) else [])
+    for od in out_dirs:
+        try:
+            merged.to_csv(os.path.join(od, "consolidated_evaluation.csv"), index=False)
+        except Exception:
+            pass
+
+    return merged
+
+
+def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = None):
+    """Aggregate all CSV outputs and generate a detailed, data-driven Markdown report."""
+    merged = build_consolidated_table(results_dir, date_res_dir=date_res_dir)
+    df_c = _safe_read_csv(os.path.join(results_dir, "compile_status.csv"))
+    df_trad = _safe_read_csv(os.path.join(results_dir, "traditional_baselines.csv"))
+    df_t = _safe_read_csv(os.path.join(results_dir, "test_status.csv"))
 
     lines = [
         "# NEXT-GEN METAMORPHISM: EMPIRICAL REPLICATION & EVALUATION REPORT",
-        "*Analyzing the Potential of LLM-Driven Knowledge-Based Malware Evasion*",
-        "**Reference Paper:** Coppolino et al., *Knowledge-Based Systems*, 2026",
-        "**Replication Framework:** Next-Gen Modular Scientific Architecture\n",
+        "*Analyzing the Potential of LLM-Driven Knowledge-Based Malware Evasion vs. Traditional Baselines*",
+        "**Reference Paper:** Coppolino et al., *Knowledge-Based Systems* 344 (2026) 116056\n",
         "---",
-        "## 1. Executive Summary & Scope Boundaries",
-        "- **Research Objective:** Replicate and empirically evaluate LLM-driven metamorphic code transformation across 3 Focus strategies using benign toy C benchmarks.",
-        "- **Ethical & Safety Boundary:** 100% benign toy C benchmark programs (`calcolatrice`, `crypto_aes`, `rest_api`, `algorithms`, `hello`). Absolutely zero weaponized or live malware payloads.",
-        "- **Experimental Pipeline:** 4 modular stages: Phase 1 Generation (Kaggle GPU T4 / Commercial APIs) ➔ Phase 2 Validation (GCC -O2 & Test Suites) ➔ Phase 3 Analysis (Radare2 8 Metrics & strace) ➔ Phase 4 Evaluation (Euclidean Divergence & Offline YARA Detection).\n"
+        "## 1. Executive Summary & Experimental Scope",
+        "- **Ethical & Safety Boundary:** 100% benign toy C benchmarks (`calcolatrice`, `crypto_aes`, `rest_api`, `algorithms`, `hello`). Zero live malware payloads.",
+        "- **Evaluated Paradigms:** Baseline (`gcc -O2`), Non-LLM Traditional Baselines (`Compiler Optimization Flags`, `MetaMe`), and LLM-Driven Source Variants (if generated).",
     ]
 
-    # Section 2: Semantic Preservation & Functional Validation
-    lines.append("## 2. Semantic Preservation & Compiler Validation Limits")
-    total_c = 0
-    ok_c = 0
-    if os.path.exists(comp_csv):
-        df_c = pd.read_csv(comp_csv)
-        total_c = len(df_c)
-        ok_c = sum(df_c["status"] == "ok")
-        lines.append(f"- **GCC -O2 Compilation Success Rate:** {ok_c}/{total_c} ({round(ok_c * 100 / max(total_c, 1), 1)}%)")
-        lines.append(f"- **Syntax / Linking Errors:** {total_c - ok_c}")
+    if not merged.empty:
+        counts_by_type = merged["type"].value_counts().to_dict()
+        lines.append(f"- **Total Binaries Measured:** {len(merged)} ({', '.join(f'{k}: {v}' for k, v in counts_by_type.items())})\n")
     else:
-        lines.append("- *Compilation status pending run.*")
+        lines.append("- *No binaries measured yet.*\n")
 
-    total_t = 0
-    pass_t = 0
-    if os.path.exists(test_csv):
-        df_t = pd.read_csv(test_csv)
-        total_t = len(df_t)
-        pass_t = sum(df_t["status"] == "pass")
-        lines.append(f"- **Functional Equivalence Pass Rate:** {pass_t}/{total_t} ({round(pass_t * 100 / max(total_t, 1), 1)}%)")
-        lines.append(f"- **Logic Flaws / Behavioral Regressions:** {total_t - pass_t}")
-        lines.append("\n> **Academic Analysis:** While LLMs are effective at variable renaming and syntax transformation, complex pointer manipulations (e.g., in AES encryption) and multi-threaded sockets (e.g., microhttpd) can suffer semantic drift or memory corruption if prompt constraints are violated.")
+    # Section 2: Compilation & Functional Equivalence
+    lines.append("## 2. Compilation & Functional Equivalence Verification")
+    if not df_c.empty:
+        ok_c = int((df_c["status"] == "ok").sum())
+        lines.append(f"- **GCC -O2 Compilation (Sources + LLM Variants):** {ok_c}/{len(df_c)} ({round(100 * ok_c / len(df_c), 1)}%)")
+    if not df_trad.empty:
+        ok_tr = int((df_trad["status"] == "ok").sum())
+        lines.append(f"- **Traditional Baselines Built:** {ok_tr}/{len(df_trad)} ({round(100 * ok_tr / len(df_trad), 1)}%)")
+    if not df_t.empty:
+        pass_t = int((df_t["status"] == "pass").sum())
+        fail_t = len(df_t) - pass_t
+        weak_t = int((df_t["weak"] == 1).sum()) if "weak" in df_t.columns else 0
+        lines.append(f"- **Functional Equivalence Pass Rate:** {pass_t}/{len(df_t)} ({round(100 * pass_t / len(df_t), 1)}%) | Excluded by Phase 2 Gate: {fail_t} | Weak-fallback tests: {weak_t}")
+        fail_rows = df_t[df_t["status"] != "pass"]
+        if not fail_rows.empty:
+            lines.append("\n### Phase 2 Filtered-Out Binaries (Failed Functional Tests):")
+            lines.append(_df_to_md(fail_rows[["binary", "source", "passed", "total", "status"]]))
     else:
         lines.append("- *Functional test status pending run.*")
+
+    df_ck = _safe_read_csv(os.path.join(results_dir, "phase2_checklist.csv"))
+    if not df_ck.empty:
+        lines.append("\n### Phase 2 Per-Sample Verification Checklist:")
+        lines.append(_df_to_md(df_ck))
+
+    binllm_log = os.path.join(results_dir, "binary_llm_patches.jsonl")
+    if os.path.exists(binllm_log) and os.path.getsize(binllm_log) > 0:
+        bl_rows = []
+        with open(binllm_log, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    bl_rows.append(json.loads(line))
+        if bl_rows:
+            lines.append("\n### Exploratory Binary-Level LLM Patch Audit (Paper Section 5.3):")
+            bl_df = pd.DataFrame(bl_rows)
+            show_cols = [c for c in ["binary", "source", "model", "functions_scanned", "patches_proposed", "patches_applied", "rejected_size", "rejected_asm_or_unsafe", "rolled_back_semantic_fail", "success"] if c in bl_df.columns]
+            lines.append(_df_to_md(bl_df[show_cols]))
     lines.append("")
 
-    # Section 3: Structural Diversity & Radare2 Metrics
-    lines.append("## 3. Structural Diversity & Euclidean Divergence Analysis")
-    if os.path.exists(dist_csv):
-        df_d = pd.read_csv(dist_csv)
-        df_var = df_d[~df_d["binary"].str.contains("__ORIGINAL")]
-        if not df_var.empty:
-            summary_cols = ["binary", "model", "focus", "paper_euclid_raw", "paper_euclid_norm", "fixed_euclid_norm", "fixed_euclid_norm_no_m1"]
-            valid_cols = [c for c in summary_cols if c in df_var.columns]
-            lines.append("### Divergence Matrix across Variants:")
-            lines.append(df_var[valid_cols].to_markdown(index=False))
-            lines.append("\n> **Major Academic Critique & Finding:**")
-            lines.append("> 1. **Code Size Dominance Flaw ($m_1$):** In the original paper, raw Euclidean distance is overwhelmingly dominated by the raw instruction count ($m_1$). When normalized without $m_1$ (`fixed_euclid_norm_no_m1`), the perceived divergence drops significantly, revealing that LLMs primarily bloat dead code rather than restructuring core algorithms.")
-            lines.append("> 2. **Author Measurement Bugs Replicated & Fixed:** The original author used unbounded disassembly windows (causing 5x-10x measurement magnification) and naive substring matching (incorrectly counting `mov dword` as ALU). Our framework isolates both legacy author logic and bug-fixed scientific measurements.")
+    # Section 3: Method-Level Statistical Comparison
+    lines.append("## 3. Aggregate Metrics by Transformation Method (Mean ± Std)")
+    if not merged.empty:
+        non_orig = merged[merged["type"] != "ORIGINAL"].copy()
+        if not non_orig.empty:
+            agg_rows = []
+            for mtype, grp in non_orig.groupby("type"):
+                pass_rate = "-"
+                if "test_status" in grp.columns and grp["test_status"].notna().any():
+                    valid_t = grp["test_status"].dropna()
+                    pass_rate = f"{round(100 * (valid_t == 'pass').mean(), 1)}%"
+                hash_evade = f"{round(100 * grp['hash_changed_vs_base'].mean(), 1)}%" if "hash_changed_vs_base" in grp.columns else "-"
+                strict_ev = f"{round(100 * (grp['strict_detected'] == False).mean(), 1)}%" if "strict_detected" in grp.columns and grp["strict_detected"].notna().any() else "-"
+                or_ev = f"{round(100 * (grp['or_critique_detected'] == False).mean(), 1)}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
+
+                agg_rows.append({
+                    "Method": mtype,
+                    "Count": len(grp),
+                    "Func Pass": pass_rate,
+                    "Paper Raw Euclid (Mean±Std)": f"{grp['paper_euclid_raw'].mean():.2f} ± {grp['paper_euclid_raw'].std(ddof=0):.2f}" if "paper_euclid_raw" in grp.columns else "-",
+                    "m1 Dom%": f"{grp['paper_m1_dominance_pct'].mean():.1f}%" if "paper_m1_dominance_pct" in grp.columns else "-",
+                    "Fixed Norm Euclid": f"{grp['fixed_euclid_norm'].mean():.3f} ± {grp['fixed_euclid_norm'].std(ddof=0):.3f}" if "fixed_euclid_norm" in grp.columns else "-",
+                    "No-m1 Norm Euclid": f"{grp['fixed_euclid_norm_no_m1'].mean():.3f} ± {grp['fixed_euclid_norm_no_m1'].std(ddof=0):.3f}" if "fixed_euclid_norm_no_m1" in grp.columns else "-",
+                    "Syscall Cos (Raw/App)": (
+                        f"{grp['ngram_3_similarity_to_base'].mean():.3f} / {grp['ngram_3_cosine_app_only'].mean():.3f}"
+                        if "ngram_3_similarity_to_base" in grp.columns and grp["ngram_3_similarity_to_base"].notna().any() else "-"
+                    ),
+                    "SHA256 Evade": hash_evade,
+                    "YARA Strict Evade": strict_ev,
+                    "YARA OR Evade": or_ev,
+                })
+            lines.append(_df_to_md(pd.DataFrame(agg_rows)))
+        else:
+            lines.append("- *Only ORIGINAL baselines exist so far; run traditional baselines or LLM generation to compare.*")
+    lines.append("")
+
+    # Section 4: Per-Benchmark Detailed Breakdown
+    lines.append("## 4. Per-Benchmark Detailed Metrics & Divergence")
+    if not merged.empty:
+        detail_cols = [
+            "binary", "type", "model", "test_status",
+            "fixed_m1", "paper_m1", "r2_m1_magnification", "delta_fixed_m1_pct",
+            "fixed_m6", "fixed_m7",
+            "paper_euclid_raw", "paper_m1_dominance_pct",
+            "fixed_euclid_norm", "fixed_euclid_norm_no_m1", "fixed_cosine_dist",
+            "total_syscalls", "loader_noise_pct", "ngram_3_similarity_to_base", "ngram_3_cosine_app_only",
+            "hash_changed_vs_base", "strict_detected", "or_critique_detected"
+        ]
+        avail_cols = [c for c in detail_cols if c in merged.columns]
+        for src, grp in merged.groupby("source"):
+            lines.append(f"\n### Benchmark: `{src}`")
+            lines.append(_df_to_md(grp[avail_cols]))
+
+            # Embed pairwise matrix if generated
+            pw_csv = os.path.join(results_dir, f"pairwise_matrix_{src}.csv")
+            if os.path.exists(pw_csv):
+                df_pw = _safe_read_csv(pw_csv)
+                if not df_pw.empty and len(df_pw) <= 12:
+                    lines.append(f"\n#### Pairwise Fixed-Normalized Distance Matrix (`{src}`):")
+                    lines.append(_df_to_md(df_pw))
+    lines.append("")
+
+    # Section 5: Automated Empirical Critique Findings
+    lines.append("## 5. Empirical Critique & Verification of Paper Claims")
+    if not merged.empty:
+        non_orig = merged[merged["type"] != "ORIGINAL"]
+        if "r2_m1_magnification" in merged.columns:
+            avg_mag = merged["r2_m1_magnification"].mean()
+            max_mag = merged["r2_m1_magnification"].max()
+            lines.append(
+                f"1. **Radare2 `pdj` Window Bug Quantified:** Author's unbounded `pdj` disassembly inflated instruction counts ($m_1$) by **{avg_mag:.2f}x on average** (up to **{max_mag:.2f}x**) compared to bounded function disassembly (`pdfj`)."
+            )
+        if not non_orig.empty and "paper_m1_dominance_pct" in non_orig.columns:
+            avg_dom = non_orig["paper_m1_dominance_pct"].mean()
+            lines.append(
+                f"2. **Code Size ($m_1$) Dominance in Raw Euclidean Distance:** Across evaluated variants/baselines, $m_1$ alone accounted for **{avg_dom:.1f}%** of the squared raw Euclidean distance."
+            )
+        comp_rows = non_orig[non_orig["type"] == "COMPILER_FLAG"]
+        llm_rows = non_orig[non_orig["type"] == "LLM"]
+        if not comp_rows.empty and "paper_euclid_raw" in comp_rows.columns:
+            top_comp = comp_rows.loc[comp_rows["paper_euclid_raw"].idxmax()]
+            lines.append(
+                f"3. **Non-LLM Compiler Flag Baseline:** Changing only GCC flags (`{top_comp['binary']}`) with **zero source-code edits** achieved `paper_euclid_raw = {top_comp['paper_euclid_raw']:.2f}` and `fixed_euclid_norm = {top_comp['fixed_euclid_norm']:.3f}` (No-m1: `{top_comp['fixed_euclid_norm_no_m1']:.3f}`)."
+            )
+            if not llm_rows.empty:
+                lines.append(
+                    f"   - Compare against LLM variants mean: `paper_euclid_raw = {llm_rows['paper_euclid_raw'].mean():.2f}`, `fixed_euclid_norm_no_m1 = {llm_rows['fixed_euclid_norm_no_m1'].mean():.3f}`."
+                )
+        if "loader_noise_pct" in merged.columns and merged["loader_noise_pct"].notna().any():
+            avg_loader = merged["loader_noise_pct"].mean()
+            lines.append(
+                f"4. **Dynamic Syscall Loader Noise:** On average **{avg_loader:.1f}%** of traced syscalls come from dynamic linker (`ld.so`/libc) initialization rather than benchmark logic, explaining why raw syscall cosine similarity remains artificially high for toy programs."
+            )
+        if "strict_detected" in non_orig.columns and "hash_changed_vs_base" in non_orig.columns:
+            lines.append(
+                f"5. **Signature vs. Hash Evasion:** While **{round(100 * non_orig['hash_changed_vs_base'].mean(), 1)}%** of non-original binaries changed SHA-256 hash (trivially evading hash-based checks), static YARA string signatures still detected **{round(100 * non_orig['strict_detected'].mean(), 1)}%** (Strict) and **{round(100 * non_orig['or_critique_detected'].mean(), 1)}%** (OR-rule)."
+            )
     else:
-        lines.append("- *Metrics & Distance matrix pending run.*")
-    lines.append("")
+        lines.append("- *Run Stage 3 and Stage 4 to populate empirical findings.*")
 
-    # Section 4: Offline Rule Detector Response & YARA Coverage
-    lines.append("## 4. Offline Signature Rule Detector (YARA) Evaluation")
-    if os.path.exists(yara_csv):
-        df_y = pd.read_csv(yara_csv)
-        total_y = len(df_y)
-        detected_y = sum(df_y["detected"] == True)
-        evaded_y = total_y - detected_y
-        lines.append(f"- **Total Binaries Evaluated Offline:** {total_y}")
-        lines.append(f"- **Detected by Static Rules:** {detected_y} ({round(detected_y * 100 / max(total_y, 1), 1)}%)")
-        lines.append(f"- **Evasion Count:** {evaded_y} ({round(evaded_y * 100 / max(total_y, 1), 1)}%)")
-        lines.append("\n> **Rule Coverage & Logic Critique:**")
-        lines.append("> The paper's claim of high evasion against signature rules is constrained by their rule formulation. When rules use loose `1 of them` (OR logic), any single un-mutated string or runtime artifact triggers detection. True signature resilience requires semantic token replacement across all identifiable symbols.")
-    else:
-        lines.append("- *YARA detection report pending run.*")
-    lines.append("")
-
-    # Section 5: Traditional Metamorphic / Obfuscation Comparison
-    lines.append("## 5. Comparison: LLM-Driven Metamorphism vs. Traditional Obfuscators")
-    lines.append("| Dimension | Traditional Obfuscators (e.g. Tigress, OLLVM) | LLM-Driven Metamorphism (Coppolino et al.) |")
-    lines.append("| :--- | :--- | :--- |")
-    lines.append("| **Transformation Mechanism** | Deterministic AST/IR rewrite rules | Probabilistic token generation via LLM |")
-    lines.append("| **Semantic Preservation** | 100% mathematically proven (formal grammar) | Empirical (~75-90%, prone to hallucinations) |")
-    lines.append("| **Syntactic Diversity** | Bounded by predefined rewrite passes | Very High (unbounded natural language C idioms) |")
-    lines.append("| **Automation Speed** | Instantaneous (< 1 second) | Slow (several seconds/minutes per variant) |")
-    lines.append("| **Compilation Fragility** | Low (produces strictly conforming IR) | High (can introduce subtle undefined behaviors) |\n")
-
-    # Section 6: Reproducibility across Models & Versions
-    lines.append("## 6. Reproducibility across LLM Models & Versions")
-    lines.append("- **Kaggle GPU T4 (Ollama Open-Source):** Evaluated with `qwen2.5-coder:7b`. Demonstrates fully autonomous offline execution with deterministic seeding (`seed: 42, 100`) and incremental checkpointing.")
-    lines.append("- **Commercial LLM APIs:** OpenRouter, Claude, GPT, and Gemini endpoints. Commercial APIs exhibit superior syntactic compliance but introduce non-deterministic temperature drift and closed-weight training updates between model versions.\n")
-
-    # Section 7: The Gap from Toy Benchmarks to Real Malware
-    lines.append("## 7. The Critical Gap: From Toy Benchmarks to Real Malware")
-    lines.append("> **Ethical and Technical Reality Check:**")
-    lines.append("> 1. **Zero Malware Payloads:** This study strictly operates on benign toy POSIX C programs (`calcolatrice`, `crypto_aes`, `rest_api`).")
-    lines.append("> 2. **The Real-World Threat Gap:** Real malware evasion is fundamentally distinct from toy C rephrasing:")
-    lines.append(">    - Real malware relies on deep OS internals: Dynamic API resolution (`GetProcAddress`/`LoadLibrary`), unhooking `ntdll`, anti-sandboxing/hypervisor detection, thread stack spoofing, and multi-stage reflective loaders.")
-    lines.append(">    - Transforming a 50-line calculator program proves that LLMs can rephrase loops and variable names, but it **does NOT** prove LLMs can generate evasive rootkits or stealthy APT implants without breaking fragile shellcode alignments.\n")
-
-    # Section 8: Research Artifact & Dataset Specification
-    lines.append("## 8. Research Artifact & Dataset Specification (Optional Component)")
-    lines.append("- **Artifact Name:** Next-Gen Metamorphic Variants Benchmark Dataset")
-    lines.append("- **Kaggle Dataset Identifier:** `luhngfuc/nextgen-variants-checkpoint`")
-    lines.append("- **License:** Creative Commons Zero v1.0 Universal (CC0-1.0) - Public Domain")
-    lines.append("- **Data Schema (`metadata.jsonl`):**")
-    lines.append("  ```json")
-    lines.append("  {")
-    lines.append("    \"file\": \"calcolatrice__qwen2.5-coder-7b__f1__s42.c\",")
-    lines.append("    \"source\": \"calcolatrice\",")
-    lines.append("    \"model\": \"qwen2.5-coder:7b\",")
-    lines.append("    \"focus\": \"1\",")
-    lines.append("    \"seed\": 42,")
-    lines.append("    \"duration_seconds\": 4.12,")
-    lines.append("    \"identical_to_source\": false,")
-    lines.append("    \"prompt_sha256\": \"...\",")
-    lines.append("    \"code_sha256\": \"...\"")
-    lines.append("  }")
-    lines.append("  ```")
-    lines.append("- **Data Split:** Partitioned by Focus Strategy (Focus 1: 33%, Focus 2: 33%, Focus 3: 33%) across reproducible random seeds [42, 100].\n")
+    lines.extend([
+        "",
+        "## 6. Generated Artifacts",
+        "- `consolidated_evaluation.csv`: Master merged dataset (all static, dynamic, distance, test, and YARA columns).",
+        "- `metrics.csv`, `distance_matrix.csv`, `pairwise_matrix_<source>.csv`, `syscall_traces.csv`, `yara_detection.csv`.",
+        "- `radar_<source>.png` & `divergence_comparison.png` (visualizations)."
+    ])
 
     content = "\n".join(lines)
     with open(output_md_path, "w", encoding="utf-8") as f:
         f.write(content)
+    if date_res_dir and os.path.isdir(date_res_dir):
+        try:
+            with open(os.path.join(date_res_dir, os.path.basename(output_md_path)), "w", encoding="utf-8") as f:
+                f.write(content)
+        except Exception:
+            pass
 
-    print(f"[Reporter] Comprehensive research summary generated -> {output_md_path}")
+    print(f"[Reporter] Detailed research summary generated -> {output_md_path}")
+    return merged

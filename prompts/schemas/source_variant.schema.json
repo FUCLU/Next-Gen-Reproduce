@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nextgen.source_variant.v1",
+  "title": "SourceVariantResponse",
+  "type": "object",
+  "required": ["manifest", "c_code"],
+  "properties": {
+    "manifest": {
+      "type": "object",
+      "required": ["preserved_headers", "preserved_invariants", "transformations_applied"],
+      "properties": {
+        "preserved_headers": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "preserved_invariants": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "transformations_applied": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "c_code": {
+      "type": "string",
+      "minLength": 30
+    }
+  }
+}

@@ -1,9 +1,0 @@
-{
-  "template": "Transform this C code with {focus} while keeping EXACT same output:\n\n{code}\n\nRequirements:\n- Identical output and behavior\n- Different variable names\n- Different loop types\n- Compilable C code\n\nTransformed code:",
-  "focus": {
-    "1": "Change for→while loops, int→long variables, rename all variables",
-    "2": "Use backward iteration, arrays instead of scalars, different math",
-    "3": "Recursive approach, helper functions, reorganize computation"
-  },
-  "fallback": "Rewrite this C code with different variable names and while loop instead of for loop:\n\n{code}\n\nRequirements: Identical output, compilable C code.\n\nTransformed code:"
-}

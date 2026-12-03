@@ -14,9 +14,7 @@ rebuild_notebook.py
 *.tmp
 
 # Runtime & Generated Data
-variants/*.c
-variants/*.jsonl
-variants/*.zip
+variants/*
 !variants/.gitkeep
 
 binaries/*
