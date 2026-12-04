@@ -158,8 +158,7 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
     if not merged.empty:
         non_orig = merged[merged["type"] != "ORIGINAL"].copy()
         if not non_orig.empty:
-            agg_rows = []
-            for mtype, grp in non_orig.groupby("type"):
+            def _agg_group_metrics(grp: pd.DataFrame) -> dict:
                 pass_rate = "-"
                 if "test_status" in grp.columns and grp["test_status"].notna().any():
                     valid_t = grp["test_status"].dropna()
@@ -167,9 +166,7 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                 hash_evade = f"{round(100 * grp['hash_changed_vs_base'].mean(), 1)}%" if "hash_changed_vs_base" in grp.columns else "-"
                 strict_ev = f"{round(100 * (grp['strict_detected'] == False).mean(), 1)}%" if "strict_detected" in grp.columns and grp["strict_detected"].notna().any() else "-"
                 or_ev = f"{round(100 * (grp['or_critique_detected'] == False).mean(), 1)}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
-
-                agg_rows.append({
-                    "Method": mtype,
+                return {
                     "Count": len(grp),
                     "Func Pass": pass_rate,
                     "Paper Raw Euclid (Mean±Std)": f"{grp['paper_euclid_raw'].mean():.2f} ± {grp['paper_euclid_raw'].std(ddof=0):.2f}" if "paper_euclid_raw" in grp.columns else "-",
@@ -183,8 +180,47 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                     "SHA256 Evade": hash_evade,
                     "YARA Strict Evade": strict_ev,
                     "YARA OR Evade": or_ev,
-                })
+                }
+
+            agg_rows = []
+            for mtype, grp in non_orig.groupby("type"):
+                agg_rows.append({"Method": mtype, **_agg_group_metrics(grp)})
             lines.append(_df_to_md(pd.DataFrame(agg_rows)))
+
+            # Section 3.1: Controlled Disaggregation (Method x Model x Prompt Profile)
+            lines.append("")
+            lines.append("### 3.1 Controlled Disaggregation (Method × Model × Prompt Profile)")
+            disagg_df = non_orig.copy()
+            if "model" not in disagg_df.columns:
+                disagg_df["model"] = "-"
+            else:
+                disagg_df["model"] = disagg_df["model"].fillna("-").astype(str)
+            if "prompt_profile" not in disagg_df.columns:
+                disagg_df["prompt_profile"] = "-"
+            else:
+                disagg_df["prompt_profile"] = disagg_df["prompt_profile"].fillna("-").astype(str)
+            disagg_rows = []
+            for (mtype, mdl, pprof), grp in disagg_df.groupby(["type", "model", "prompt_profile"], dropna=False):
+                disagg_rows.append({
+                    "Method": mtype,
+                    "Model": mdl,
+                    "Prompt": pprof,
+                    **_agg_group_metrics(grp),
+                })
+            lines.append(_df_to_md(pd.DataFrame(disagg_rows)))
+
+            # Section 3.2: Per-Benchmark Sensitivity (Source x Method)
+            if "source" in non_orig.columns:
+                lines.append("")
+                lines.append("### 3.2 Per-Benchmark Sensitivity (Source × Method)")
+                src_rows = []
+                for (src_name, mtype), grp in non_orig.groupby(["source", "type"], dropna=False):
+                    src_rows.append({
+                        "Source": src_name,
+                        "Method": mtype,
+                        **_agg_group_metrics(grp),
+                    })
+                lines.append(_df_to_md(pd.DataFrame(src_rows)))
         else:
             lines.append("- *Only ORIGINAL baselines exist so far; run traditional baselines or LLM generation to compare.*")
     lines.append("")
@@ -250,6 +286,9 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
             lines.append(
                 f"5. **Signature vs. Hash Evasion:** While **{round(100 * non_orig['hash_changed_vs_base'].mean(), 1)}%** of non-original binaries changed SHA-256 hash (trivially evading hash-based checks), static YARA string signatures still detected **{round(100 * non_orig['strict_detected'].mean(), 1)}%** (Strict) and **{round(100 * non_orig['or_critique_detected'].mean(), 1)}%** (OR-rule)."
             )
+        lines.append(
+            "6. **Threats to Validity (Source vs. Binary Confounding Factors):** Aggregate `LLM` vs. `BINARY_LLM` averages can be confounded by model family/size, prompt strategy (`codegenome` vs. `cot_strict`), per-program complexity, and binary in-place byte-size limits (`new_size <= old_size`). Always compare levels within matched cells in **Section 3.1 (`Method × Model × Prompt Profile`)** and **Section 3.2 (`Source × Method`)**."
+        )
     else:
         lines.append("- *Run Stage 3 and Stage 4 to populate empirical findings.*")
 

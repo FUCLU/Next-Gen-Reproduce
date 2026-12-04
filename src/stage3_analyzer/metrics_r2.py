@@ -36,21 +36,22 @@ def _file_sha256(path: str) -> str:
 
 
 def _parse_binary_identity(b_name: str, meta: dict) -> dict:
-    """Infer type, model, focus, seed from metadata or standardized binary naming."""
+    """Infer type, model, focus, seed, and prompt_profile from metadata or standardized binary naming."""
     if "__ORIGINAL" in b_name:
-        return {"type": "ORIGINAL", "model": "gcc-O2 (ORIGINAL)", "focus": "baseline", "seed": "-"}
+        return {"type": "ORIGINAL", "model": "gcc-O2 (ORIGINAL)", "focus": "baseline", "seed": "-", "prompt_profile": "-"}
 
     parts = b_name.split("__")
     if len(parts) >= 3 and parts[1] == "compiler":
         tag = parts[2]
-        return {"type": "COMPILER_FLAG", "model": f"gcc-{tag}", "focus": tag, "seed": "deterministic"}
+        return {"type": "COMPILER_FLAG", "model": f"gcc-{tag}", "focus": tag, "seed": "deterministic", "prompt_profile": "-"}
     if len(parts) >= 3 and parts[1] == "metame":
         tag = parts[2]
-        return {"type": "METAME", "model": "MetaMe", "focus": "binary_asm", "seed": tag}
+        return {"type": "METAME", "model": "MetaMe", "focus": "binary_asm", "seed": tag, "prompt_profile": "-"}
     if len(parts) >= 4 and parts[1] == "binllm":
-        return {"type": "BINARY_LLM", "model": parts[2], "focus": "binary_asm", "seed": parts[3]}
+        return {"type": "BINARY_LLM", "model": parts[2], "focus": "binary_asm", "seed": parts[3], "prompt_profile": "asm_patch_v1"}
 
-    m_info = meta.get(b_name, {})
+    b_stem = b_name[:-4] if b_name.endswith(".exe") else b_name
+    m_info = meta.get(b_name) or meta.get(b_stem, {})
     model = m_info.get("model", parts[1] if len(parts) >= 2 else "")
     focus = m_info.get("focus", "")
     seed = m_info.get("seed", "")
@@ -58,8 +59,9 @@ def _parse_binary_identity(b_name: str, meta: dict) -> dict:
         focus = parts[2][1:]
     if not seed and len(parts) >= 4 and parts[3].startswith("s"):
         seed = parts[3][1:]
+    prompt_profile = m_info.get("prompt_profile") or ("cot_strict" if b_stem.endswith("__cot") else "codegenome")
     vtype = m_info.get("type", "LLM")
-    return {"type": vtype, "model": model, "focus": str(focus), "seed": str(seed)}
+    return {"type": vtype, "model": model, "focus": str(focus), "seed": str(seed), "prompt_profile": str(prompt_profile)}
 
 
 def extract_metrics(binary_path: str) -> tuple:
@@ -174,6 +176,7 @@ def analyze_all_binaries(binaries_dir: str, results_dir: str, metadata_path: str
             "source": source_name,
             "type": ident["type"],
             "model": ident["model"],
+            "prompt_profile": ident.get("prompt_profile", "-"),
             "focus": ident["focus"],
             "seed": ident["seed"],
             "file_size_bytes": fsize,

@@ -14,5 +14,7 @@
     202,
     303,
     404
-  ]
+  ],
+  "checkpoint_interval_seconds": 180,
+  "checkpoint_every_n": 5
 }

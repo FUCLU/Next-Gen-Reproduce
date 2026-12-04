@@ -372,6 +372,40 @@ def mutate_binary_with_llm(
     return stats
 
 
+def _load_existing_patch_stats(results_dir: str) -> dict:
+    """Load existing binary_llm_patches.jsonl keyed by binary name for incremental resume."""
+    existing = {}
+    log_path = os.path.join(results_dir, "binary_llm_patches.jsonl")
+    if not os.path.exists(log_path):
+        return existing
+    try:
+        with open(log_path, "r", encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                b_name = rec.get("binary")
+                if b_name:
+                    existing[b_name] = rec
+    except Exception:
+        pass
+    return existing
+
+
+def _write_patch_logs(stats_by_binary: dict, results_dir: str, date_res_dir: str):
+    """Persist binary_llm_patches.jsonl incrementally so interrupted runs preserve progress."""
+    rows = list(stats_by_binary.values())
+    for td in [results_dir, date_res_dir]:
+        os.makedirs(td, exist_ok=True)
+        log_path = os.path.join(td, "binary_llm_patches.jsonl")
+        try:
+            with open(log_path, "w", encoding="utf-8") as f:
+                for st in rows:
+                    f.write(json.dumps(st) + "\n")
+        except Exception:
+            pass
+
+
 def run_binary_llm_campaign(
     binaries_dir: str,
     tests_dir: str,
@@ -381,8 +415,10 @@ def run_binary_llm_campaign(
     variants_per_target: int = 1,
     ollama_url: str = "http://localhost:11434",
     date_str: str = None,
+    resume_existing: bool = True,
+    on_item=None,
 ) -> list:
-    """Run Exploratory Binary-Level LLM mutation across target ORIGINAL binaries."""
+    """Run Exploratory Binary-Level LLM mutation across target ORIGINAL binaries with incremental checkpointing."""
     date_str = date_str or datetime.now().strftime("%Y-%m-%d")
     date_bin_dir = os.path.join(binaries_dir, date_str)
     date_res_dir = os.path.join(results_dir, date_str)
@@ -390,50 +426,64 @@ def run_binary_llm_campaign(
 
     safe_model = cfg.get("model", "qwen2.5-coder:7b").replace(":", "-").replace("/", "_")
     targets = targets or ["calcolatrice", "crypto_aes", "rest_api"]
+    existing_map = _load_existing_patch_stats(results_dir) if resume_existing else {}
+    merged_map = dict(existing_map)
     all_stats = []
 
+    planned = []
     for tgt in targets:
         stem = tgt[:-2] if tgt.endswith(".c") else tgt
         orig_bin = os.path.join(binaries_dir, f"{stem}__ORIGINAL")
         if not os.path.exists(orig_bin):
             print(f"[BinaryLLM] Missing ORIGINAL binary for {stem}. Compile/build baselines first.")
             continue
-
         tree_dir = os.path.join(date_bin_dir, "binary_llm", safe_model, stem)
         os.makedirs(tree_dir, exist_ok=True)
-
         for v_idx in range(1, variants_per_target + 1):
-            b_name = f"{stem}__binllm__{safe_model}__v{v_idx}"
-            out_bin = os.path.join(binaries_dir, b_name)
-            try:
-                st = mutate_binary_with_llm(orig_bin, out_bin, tests_dir, cfg, ollama_url=ollama_url)
-                if st["patches_applied"] > 0 and os.path.exists(out_bin):
-                    shutil.copy2(out_bin, os.path.join(tree_dir, b_name))
-                else:
-                    # Keep failed zero-patch binary out of binaries/ unless applied
-                    if os.path.exists(out_bin):
-                        os.remove(out_bin)
-                all_stats.append(st)
-            except Exception as e:
+            planned.append((stem, orig_bin, tree_dir, v_idx))
+
+    total_items = len(planned)
+    for idx, (stem, orig_bin, tree_dir, v_idx) in enumerate(planned, 1):
+        b_name = f"{stem}__binllm__{safe_model}__v{v_idx}"
+        out_bin = os.path.join(binaries_dir, b_name)
+
+        prev = existing_map.get(b_name)
+        if (
+            resume_existing
+            and prev
+            and not prev.get("error")
+            and (not prev.get("success") or os.path.exists(out_bin))
+        ):
+            all_stats.append(prev)
+            if on_item:
+                on_item(idx, total_items, prev, skipped=True)
+            continue
+
+        try:
+            st = mutate_binary_with_llm(orig_bin, out_bin, tests_dir, cfg, ollama_url=ollama_url)
+            if st["patches_applied"] > 0 and os.path.exists(out_bin):
+                shutil.copy2(out_bin, os.path.join(tree_dir, b_name))
+            else:
+                # Keep failed zero-patch binary out of binaries/ unless applied
                 if os.path.exists(out_bin):
                     os.remove(out_bin)
-                all_stats.append({
-                    "binary": b_name,
-                    "source": stem,
-                    "model": cfg.get("model", ""),
-                    "success": False,
-                    "error": str(e),
-                    "patches_proposed": 0,
-                    "patches_applied": 0,
-                })
+        except Exception as e:
+            if os.path.exists(out_bin):
+                os.remove(out_bin)
+            st = {
+                "binary": b_name,
+                "source": stem,
+                "model": cfg.get("model", ""),
+                "success": False,
+                "error": str(e),
+                "patches_proposed": 0,
+                "patches_applied": 0,
+            }
 
-    for td in [results_dir, date_res_dir]:
-        log_path = os.path.join(td, "binary_llm_patches.jsonl")
-        try:
-            with open(log_path, "w", encoding="utf-8") as f:
-                for st in all_stats:
-                    f.write(json.dumps(st) + "\n")
-        except Exception:
-            pass
+        all_stats.append(st)
+        merged_map[b_name] = st
+        _write_patch_logs(merged_map, results_dir, date_res_dir)
+        if on_item:
+            on_item(idx, total_items, st, skipped=False)
 
     return all_stats

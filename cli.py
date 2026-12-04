@@ -51,6 +51,159 @@ TESTS_DIR = os.path.join(BASE_DIR, "tests")
 RESULTS_DIR = os.path.join(BASE_DIR, "results")
 NOTEBOOKS_DIR = os.path.join(BASE_DIR, "notebooks")
 KERNEL_META = os.path.join(NOTEBOOKS_DIR, "kernel-metadata.json")
+PENDING_JOB_PATH = os.path.join(RESULTS_DIR, "kaggle_pending_job.json")
+LOCAL_API_1A_PENDING_PATH = os.path.join(RESULTS_DIR, "local_api_1a_pending.json")
+LOCAL_BINLLM_PENDING_PATH = os.path.join(RESULTS_DIR, "local_binllm_pending.json")
+PIPELINE_STATE_PATH = os.path.join(RESULTS_DIR, "pipeline_state.json")
+
+
+def _load_json_dict(path: str) -> Optional[dict]:
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _save_json_dict(path: str, data: dict):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
+
+def _remove_file_quiet(path: str):
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+    except Exception:
+        pass
+
+
+def load_pending_job() -> Optional[dict]:
+    """Load pending Kaggle generation job metadata from results/kaggle_pending_job.json."""
+    return _load_json_dict(PENDING_JOB_PATH)
+
+
+def save_pending_job(job: dict):
+    """Persist pending Kaggle generation job metadata so user can exit/Ctrl+C and resume later."""
+    _save_json_dict(PENDING_JOB_PATH, job)
+
+
+def clear_pending_job():
+    """Remove pending Kaggle job file once fully pulled/completed."""
+    _remove_file_quiet(PENDING_JOB_PATH)
+
+
+def load_local_binllm_pending() -> Optional[dict]:
+    """Load interrupted local Phase 1b state from results/local_binllm_pending.json."""
+    return _load_json_dict(LOCAL_BINLLM_PENDING_PATH)
+
+
+def save_local_binllm_pending(data: dict):
+    """Persist local Phase 1b targets/options so interrupted runs can resume remaining candidates."""
+    _save_json_dict(LOCAL_BINLLM_PENDING_PATH, data)
+
+
+def clear_local_binllm_pending():
+    """Remove local Phase 1b pending file once completed."""
+    _remove_file_quiet(LOCAL_BINLLM_PENDING_PATH)
+
+
+def load_local_api_1a_pending() -> Optional[dict]:
+    """Load interrupted Commercial API Phase 1a state from results/local_api_1a_pending.json."""
+    return _load_json_dict(LOCAL_API_1A_PENDING_PATH)
+
+
+def save_local_api_1a_pending(data: dict):
+    """Persist Commercial API Phase 1a task parameters so interrupted runs can resume remaining variants."""
+    _save_json_dict(LOCAL_API_1A_PENDING_PATH, data)
+
+
+def clear_local_api_1a_pending():
+    """Remove Commercial API Phase 1a pending file once completed."""
+    _remove_file_quiet(LOCAL_API_1A_PENDING_PATH)
+
+
+def load_pipeline_state() -> dict:
+    """Load high-level pipeline execution state (active flow & last interrupted stage)."""
+    return _load_json_dict(PIPELINE_STATE_PATH) or {}
+
+
+def update_pipeline_state(stage: str, status: str, flow: Optional[str] = None, note: str = ""):
+    """Record current pipeline stage & status to support stage-aware resume."""
+    st = load_pipeline_state()
+    if flow:
+        st["flow"] = flow
+    elif "flow" not in st:
+        st["flow"] = "manual"
+    completed = list(st.get("completed_stages") or [])
+    if status == "done" and stage not in completed:
+        completed.append(stage)
+    elif status in ("in_progress", "interrupted", "awaiting_pull", "partial") and stage in completed:
+        completed.remove(stage)
+    st["current_stage"] = stage
+    st["current_status"] = status
+    st["completed_stages"] = completed
+    st["note"] = note
+    st["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    _save_json_dict(PIPELINE_STATE_PATH, st)
+
+
+def clear_pipeline_state():
+    _remove_file_quiet(PIPELINE_STATE_PATH)
+
+
+def _is_pending_run_complete(pending: Optional[dict]) -> bool:
+    """Verify whether pulled Phase 1a or Phase 1b artifacts match pending run_signature and completed all tasks."""
+    if not pending:
+        return False
+    exp_sig = pending.get("run_signature", "")
+    exp_total = int(pending.get("total_tasks", 0) or 0)
+    exp_mode = pending.get("mode", "source_gen")
+    for fname in ("checkpoint.json", "checkpoint_manifest.json"):
+        p = os.path.join(VARIANTS_DIR, fname)
+        if not os.path.exists(p):
+            continue
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            sig = d.get("run_signature", "")
+            if exp_sig and sig and sig != exp_sig:
+                continue
+            comp_cnt = len(d["completed"]) if isinstance(d.get("completed"), dict) else int(d.get("completed_count", 0) or 0)
+            tot = int(d.get("total_tasks", 0) or exp_total)
+            if tot > 0 and comp_cnt >= tot:
+                return True
+        except Exception:
+            pass
+    if exp_mode == "binary_llm" and exp_total > 0:
+        bl_rows = _read_jsonl_rows(os.path.join(RESULTS_DIR, "binary_llm_patches.jsonl"))
+        if len(bl_rows) >= exp_total:
+            return True
+    return False
+
+
+def _print_resume_hint(pending: Optional[dict] = None):
+    """Display clear commands to resume the interrupted pipeline or Kaggle pull flow later."""
+    sig = (pending or {}).get("run_signature", "")
+    model = (pending or {}).get("model", "")
+    mode = (pending or {}).get("mode", "")
+    mode_txt = f" | mode=[magenta]{mode}[/]" if mode else ""
+    sig_line = f"Phiên đã lưu: [bold yellow]{sig}[/] ([cyan]{model}[/]{mode_txt})\n" if sig else ""
+    console.print(Panel(
+        f"{sig_line}"
+        f"[bold green]Bạn có thể thoát an toàn và tiếp tục đúng giai đoạn đang dừng bằng lệnh:[/]\n"
+        f"  • Trong interactive shell (`python cli.py`) : gõ [bold yellow]resume[/] (hoặc [bold yellow]r[/])\n"
+        f"  • Từ terminal bên ngoài                  : [bold cyan]python cli.py resume[/] (hoặc [bold cyan]python cli.py --batch resume[/])\n"
+        f"  • Hoặc kéo nhanh từ Checkpoint Dataset   : [bold white]python manage_kaggle.py pull_dataset[/]\n"
+        f"[dim]Khi chạy 'resume', hệ thống sẽ kiểm tra tiến độ toàn pipeline (1a/1b/1c ➔ 2 ➔ 3 ➔ 4) và checkpoint Kaggle để nối tiếp đúng chỗ bị ngắt.[/]",
+        title="[bold yellow]Đã Lưu Trạng Thái Chờ (Resume Available)[/]",
+        box=box.ROUNDED,
+        border_style="yellow",
+    ))
 
 
 def get_all_variant_files() -> List[str]:
@@ -100,7 +253,12 @@ def load_config() -> dict:
         "api_provider": "openrouter",  # 'openrouter', 'openai', 'anthropic', 'gemini'
         "api_key": "",
         "prompt_profile": "codegenome",  # 'codegenome' or 'cot_strict'
-        "seeds": [42, 100, 202, 303, 404]
+        "seeds": [42, 100, 202, 303, 404],
+        "checkpoint_interval_seconds": 180,
+        "checkpoint_every_n": 5,
+        "auto_sync_github": True,
+        "git_user_name": "",
+        "git_user_email": ""
     }
     if os.path.exists(CONFIG_PATH):
         try:
@@ -116,6 +274,255 @@ def save_config(cfg: dict):
     """Save configuration to config.json (ignored by git)."""
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
+
+
+def _get_git_identity_info(cfg: Optional[dict] = None) -> dict:
+    """Inspect active repo-local/global Git commit author, remote owner, gh CLI account, and latest commit."""
+    if cfg is None:
+        cfg = load_config()
+    info = {
+        "is_git_repo": os.path.isdir(os.path.join(BASE_DIR, ".git")) and bool(shutil.which("git")),
+        "local_name": "",
+        "local_email": "",
+        "effective_name": "",
+        "effective_email": "",
+        "scope": "unset",
+        "remote_url": "",
+        "remote_owner": "",
+        "gh_active_user": "",
+        "expected_name": (cfg.get("git_user_name") or "").strip(),
+        "expected_email": (cfg.get("git_user_email") or "").strip(),
+        "last_hash": "",
+        "last_author_name": "",
+        "last_author_email": "",
+        "last_subject": "",
+        "mismatch_reasons": [],
+    }
+    if not info["is_git_repo"]:
+        return info
+
+    def _git_out(args: list) -> str:
+        try:
+            r = subprocess.run(["git"] + args, cwd=BASE_DIR, capture_output=True, text=True, timeout=5)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except Exception:
+            return ""
+
+    info["local_name"] = _git_out(["config", "--local", "--get", "user.name"])
+    info["local_email"] = _git_out(["config", "--local", "--get", "user.email"])
+    info["effective_name"] = _git_out(["config", "--get", "user.name"])
+    info["effective_email"] = _git_out(["config", "--get", "user.email"])
+    if info["local_name"] and info["local_email"]:
+        info["scope"] = "local"
+    elif info["effective_name"] or info["effective_email"]:
+        info["scope"] = "global"
+
+    remote_url = _git_out(["config", "--get", "remote.origin.url"])
+    info["remote_url"] = remote_url
+    m_own = re.search(r"github\.com[:/]([^/]+)/", remote_url, re.IGNORECASE)
+    if m_own:
+        info["remote_owner"] = m_own.group(1)
+
+    last_raw = _git_out(["log", "-1", "--format=%h|%an|%ae|%s"])
+    if last_raw and "|" in last_raw:
+        parts = last_raw.split("|", 3)
+        if len(parts) == 4:
+            info["last_hash"], info["last_author_name"], info["last_author_email"], info["last_subject"] = parts
+
+    if shutil.which("gh"):
+        try:
+            gr = subprocess.run(["gh", "auth", "status"], cwd=BASE_DIR, capture_output=True, text=True, timeout=5)
+            txt = (gr.stdout or "") + "\n" + (gr.stderr or "")
+            # Look for account block where Active account: true
+            cur_acc = ""
+            for line in txt.splitlines():
+                m_acc = re.search(r"Logged in to github\.com account (\S+)", line)
+                if m_acc:
+                    cur_acc = m_acc.group(1)
+                if "Active account: true" in line and cur_acc:
+                    info["gh_active_user"] = cur_acc
+                    break
+        except Exception:
+            pass
+
+    reasons = []
+    if not info["effective_name"] or not info["effective_email"]:
+        reasons.append("Chưa cấu hình user.name / user.email")
+    if info["expected_name"] and info["effective_name"] != info["expected_name"]:
+        reasons.append(f"user.name hiện tại '{info['effective_name']}' != '{info['expected_name']}' (config)")
+    if info["expected_email"] and info["effective_email"] != info["expected_email"]:
+        reasons.append(f"user.email hiện tại '{info['effective_email']}' != '{info['expected_email']}' (config)")
+    if (
+        not info["expected_name"]
+        and info["scope"] != "local"
+        and info["remote_owner"]
+        and info["effective_name"]
+        and info["effective_name"].lower() != info["remote_owner"].lower()
+    ):
+        reasons.append(f"Đang dùng global '{info['effective_name']}' khác owner remote '{info['remote_owner']}'")
+    if (
+        info["gh_active_user"]
+        and info["remote_owner"]
+        and info["gh_active_user"].lower() != info["remote_owner"].lower()
+    ):
+        reasons.append(f"gh CLI đang active '{info['gh_active_user']}' khác owner remote '{info['remote_owner']}'")
+
+    info["mismatch_reasons"] = reasons
+    return info
+
+
+def _set_repo_git_identity(name: str, email: str, save_to_cfg: bool = True):
+    """Apply repo-local git user.name and user.email and optionally persist to config.json."""
+    name = (name or "").strip()
+    email = (email or "").strip()
+    if name:
+        subprocess.run(["git", "config", "--local", "user.name", name], cwd=BASE_DIR, check=True)
+    if email:
+        subprocess.run(["git", "config", "--local", "user.email", email], cwd=BASE_DIR, check=True)
+    if save_to_cfg:
+        cfg = load_config()
+        if name:
+            cfg["git_user_name"] = name
+        if email:
+            cfg["git_user_email"] = email
+        save_config(cfg)
+
+
+def _verify_or_choose_git_identity(cfg: dict, interactive: bool = True) -> bool:
+    """
+    Verify commit identity before staging/committing. If mismatched or unset,
+    present options to update repo-local identity, keep current, or cancel.
+    """
+    info = _get_git_identity_info(cfg)
+    if not info["is_git_repo"]:
+        return True
+
+    cur_id = f"{info['effective_name'] or '(unset)'} <{info['effective_email'] or '(unset)'}> ({info['scope']})"
+    gh_note = f" | gh={info['gh_active_user']}" if info["gh_active_user"] else ""
+
+    if not info["mismatch_reasons"]:
+        console.print(f"[dim]Danh tính commit:[/] [bold green]{cur_id}[/]{gh_note}")
+        return True
+
+    # Mismatch detected: show comparison & let user choose
+    tbl = Table(box=box.ROUNDED, title="[bold yellow]⚠ Phát Hiện Lệch Danh Tính Git Commit[/]")
+    tbl.add_column("Mục", style="cyan", width=22)
+    tbl.add_column("Hiện tại (đang áp dụng)", style="yellow")
+    tbl.add_column("Mong đợi / Remote", style="green")
+    tbl.add_row("Author (user.name)", f"{info['effective_name'] or '(trống)'} ({info['scope']})", info["expected_name"] or info["remote_owner"] or "-")
+    tbl.add_row("Email (user.email)", info["effective_email"] or "(trống)", info["expected_email"] or "(chưa đặt)")
+    tbl.add_row("GitHub Remote / gh", info["gh_active_user"] or "-", info["remote_owner"] or "-")
+    tbl.add_row("Lý do cảnh báo", "[red]" + "; ".join(info["mismatch_reasons"]) + "[/]", "Nên khóa --local cho repo")
+    console.print(tbl)
+
+    if not interactive:
+        return True
+
+    sug_name = info["expected_name"] or info["remote_owner"] or info["effective_name"]
+    sug_email = info["expected_email"] or info["effective_email"]
+
+    opt_lines = []
+    if info["expected_name"] and info["expected_email"]:
+        opt_lines.append(f"  [bold yellow]1[/] : Đổi & khóa [green]--local[/] theo config ([bold green]{info['expected_name']} <{info['expected_email']}>[/])")
+    else:
+        opt_lines.append(f"  [bold yellow]1[/] : Nhập & khóa danh tính [green]--local[/] riêng cho repo (gợi ý: [cyan]{sug_name}[/])")
+    opt_lines.append("  [bold yellow]2[/] : Nhập danh tính mới tùy chọn (user.name & user.email)")
+    opt_lines.append(f"  [bold yellow]3[/] : Giữ nguyên danh tính hiện tại ([dim]{cur_id}[/]) để commit")
+    if info["gh_active_user"] and info["remote_owner"] and info["gh_active_user"].lower() != info["remote_owner"].lower():
+        opt_lines.append(f"  [bold yellow]4[/] : Chuyển tài khoản `gh auth switch --user {info['remote_owner']}`")
+    opt_lines.append("  [bold yellow]0[/] : Hủy commit/push lần này")
+    console.print("\n".join(opt_lines))
+
+    valid_choices = ["0", "1", "2", "3"] + (["4"] if (info["gh_active_user"] and info["remote_owner"] and info["gh_active_user"].lower() != info["remote_owner"].lower()) else [])
+    choice = Prompt.ask("Chọn cách xử lý danh tính", choices=valid_choices, default="1").strip()
+
+    if choice == "0":
+        console.print("[yellow]Đã hủy commit/push theo yêu cầu.[/]")
+        return False
+    elif choice == "1" and info["expected_name"] and info["expected_email"]:
+        _set_repo_git_identity(info["expected_name"], info["expected_email"], save_to_cfg=False)
+        console.print(f"[bold green]✔ Đã khóa danh tính --local:[/] [cyan]{info['expected_name']} <{info['expected_email']}>[/]")
+        return True
+    elif choice in ("1", "2"):
+        new_name = Prompt.ask("Nhập Git user.name cho repo này", default=sug_name or "FUCLU").strip()
+        new_email = Prompt.ask("Nhập Git user.email cho repo này", default=sug_email).strip()
+        if not new_name or not new_email:
+            console.print("[bold red]✘ Tên hoặc email trống — đã hủy commit.[/]")
+            return False
+        _set_repo_git_identity(new_name, new_email, save_to_cfg=True)
+        console.print(f"[bold green]✔ Đã lưu & khóa danh tính --local:[/] [cyan]{new_name} <{new_email}>[/]")
+        return True
+    elif choice == "4":
+        sw = subprocess.run(["gh", "auth", "switch", "--user", info["remote_owner"]], cwd=BASE_DIR, capture_output=True, text=True)
+        if sw.returncode == 0:
+            console.print(f"[bold green]✔ Đã chuyển `gh` sang tài khoản {info['remote_owner']}![/]")
+        else:
+            console.print(f"[bold red]✘ Không thể switch gh:[/] {sw.stderr.strip() or sw.stdout.strip()}")
+        return _verify_or_choose_git_identity(load_config(), interactive=True)
+
+    return True
+
+
+def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> bool:
+    """
+    Verify commit identity, then safely stage (.gitignore-respecting), commit, and push
+    local code/source/prompt/notebook changes (plus any unpushed local commits) to GitHub remote.
+    """
+    cfg = load_config()
+    if not force and not cfg.get("auto_sync_github", True):
+        console.print("[dim]Auto-sync GitHub đang tắt trong config.json (bỏ qua).[/]")
+        return True
+
+    if not shutil.which("git") or not os.path.isdir(os.path.join(BASE_DIR, ".git")):
+        return False
+
+    try:
+        git_st = subprocess.run(["git", "status", "--porcelain"], cwd=BASE_DIR, capture_output=True, text=True)
+        has_dirty = bool(git_st.stdout.strip())
+
+        unpushed = 0
+        try:
+            rev_res = subprocess.run(["git", "rev-list", "--count", "@{u}..HEAD"], cwd=BASE_DIR, capture_output=True, text=True)
+            if rev_res.returncode == 0 and rev_res.stdout.strip().isdigit():
+                unpushed = int(rev_res.stdout.strip())
+        except Exception:
+            pass
+
+        if not has_dirty and unpushed == 0:
+            id_info = _get_git_identity_info(cfg)
+            id_lbl = f" ({id_info['effective_name']} <{id_info['effective_email']}> ({id_info['scope']}))" if id_info["effective_name"] else ""
+            console.print(f"[bold green]✔ Mã nguồn trên máy và GitHub đã đồng bộ![/][dim]{id_lbl}[/]")
+            return True
+
+        if has_dirty:
+            if not _verify_or_choose_git_identity(cfg, interactive=True):
+                return False
+
+        msg_action = "Đang commit & đồng bộ thay đổi lên GitHub..." if has_dirty else f"Phát hiện {unpushed} commit chưa đẩy, đang push lên GitHub..."
+        with console.status(f"[bold green]{msg_action}", spinner="dots"):
+            if has_dirty:
+                subprocess.run(["git", "add", "."], cwd=BASE_DIR, check=True)
+                subprocess.run(["git", "commit", "-m", f"Auto-sync: {reason}"], cwd=BASE_DIR, check=False)
+            p_push = subprocess.run(["git", "push"], cwd=BASE_DIR, capture_output=True, text=True)
+
+        if p_push.returncode == 0:
+            id_after = _get_git_identity_info(load_config())
+            author_txt = f" bởi [cyan]{id_after['effective_name']} <{id_after['effective_email']}>[/]" if id_after["effective_name"] else ""
+            console.print(f"[bold green]✔ Đã đồng bộ mã nguồn mới nhất lên GitHub[/]{author_txt}!")
+            return True
+        err_txt = p_push.stderr.strip() or p_push.stdout.strip()
+        console.print(f"[yellow]⚠ Lưu ý git push:[/] {err_txt} [dim](Nếu remote có commit mới hơn, chạy 'git pull --rebase' rồi gõ 'sync')[/]")
+        return False
+    except Exception as e:
+        console.print(f"[dim yellow]Kiểm tra Git: {e}[/]")
+        return False
+
+
+def cmd_sync():
+    """Manually synchronize local repository changes with GitHub remote."""
+    render_header()
+    console.print(Rule("[bold cyan]Đồng Bộ Mã Nguồn Lên GitHub (Git Sync)[/]", align="left", style="cyan"))
+    _sync_github_repo(reason="manual sync from CLI", force=True)
 
 
 def get_kaggle_cmd() -> list:
@@ -170,49 +577,10 @@ def get_kaggle_env(cfg: dict = None) -> dict:
     return env
 
 
-def sync_kernel_metadata(cfg: dict = None) -> str:
-    """Ensure kernel-metadata.json dynamically matches current Kaggle username and valid schema."""
-    if cfg is None:
-        cfg = load_config()
-    user = cfg.get("kaggle", {}).get("username", "").strip() or "luhngfuc"
-    kernel_id = f"{user}/nextgen-generator"
-
-    os.makedirs(NOTEBOOKS_DIR, exist_ok=True)
-    meta = {
-        "id": kernel_id,
-        "title": "nextgen-generator",
-        "code_file": "kaggle_generator.ipynb",
-        "language": "python",
-        "kernel_type": "notebook",
-        "is_private": True,
-        "enable_gpu": True,
-        "enable_tpu": False,
-        "enable_internet": True,
-        "dataset_sources": [],
-        "competition_sources": [],
-        "kernel_sources": [],
-        "model_sources": []
-    }
-
-    if os.path.exists(KERNEL_META):
-        try:
-            with open(KERNEL_META, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-            loaded["id"] = kernel_id
-            loaded["title"] = "nextgen-generator"
-            for b_field in ["is_private", "enable_gpu", "enable_tpu", "enable_internet"]:
-                if b_field in loaded and isinstance(loaded[b_field], str):
-                    loaded[b_field] = (loaded[b_field].lower() == "true")
-            meta.update(loaded)
-            meta["id"] = kernel_id
-            meta["title"] = "nextgen-generator"
-        except Exception:
-            pass
-
-    with open(KERNEL_META, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
-
-    return kernel_id
+def sync_kernel_metadata(cfg: dict = None, extra_dataset_sources: Optional[List[str]] = None) -> str:
+    """Ensure kernel-metadata.json dynamically matches current Kaggle username, checkpoint dataset, and schema."""
+    from manage_kaggle import sync_kernel_metadata as _mk_sync_kernel_metadata
+    return _mk_sync_kernel_metadata(cfg=cfg, extra_dataset_sources=extra_dataset_sources)
 
 
 def render_header():
@@ -292,6 +660,22 @@ def cmd_status():
     p_prof = cfg.get("prompt_profile", "codegenome")
     p_label = "[cyan]codegenome[/] [dim](Repo 5-Focus)[/]" if p_prof == "codegenome" else "[magenta]cot_strict[/] [dim](Paper CoT + Strict C99)[/]"
     info_table.add_row("Default Prompt", p_label)
+
+    # Git commit identity & latest commit visibility
+    git_id = _get_git_identity_info(cfg)
+    if git_id["is_git_repo"]:
+        id_str = f"{git_id['effective_name'] or '(unset)'} <{git_id['effective_email'] or '(unset)'}> ({git_id['scope']})"
+        gh_tag = f" | gh: [cyan]{git_id['gh_active_user']}[/]" if git_id["gh_active_user"] else ""
+        if git_id["mismatch_reasons"]:
+            info_table.add_row("Git Commit Identity", f"[bold yellow]⚠ {id_str}[/]{gh_tag}\n[red]{'; '.join(git_id['mismatch_reasons'])}[/]")
+        else:
+            info_table.add_row("Git Commit Identity", f"[bold green]✔ {id_str}[/]{gh_tag}")
+        if git_id["last_hash"]:
+            last_email_tag = f"<{git_id['last_author_email']}>" if git_id["last_author_email"] else ""
+            info_table.add_row(
+                "Last Git Commit",
+                f"[cyan]{git_id['last_hash']}[/] · [white]{git_id['last_author_name']}[/] [dim]{last_email_tag}[/] — [dim]{git_id['last_subject'][:52]}[/]",
+            )
 
     # Toolchain readiness check (WSL/Linux vs Windows)
     tools_chk = []
@@ -555,8 +939,33 @@ def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
     if prof_choice not in ["back", "b"]:
         cfg["prompt_profile"] = prof_choice
 
+    cfg["auto_sync_github"] = Confirm.ask(
+        "\nTự động commit & push mã nguồn lên GitHub sau khi đẩy Kaggle hoặc hoàn tất pipeline?",
+        default=bool(cfg.get("auto_sync_github", True)),
+    )
+
+    git_id = _get_git_identity_info(cfg)
+    if git_id["is_git_repo"]:
+        cur_g_name = git_id["expected_name"] or git_id["effective_name"] or git_id["remote_owner"]
+        cur_g_email = git_id["expected_email"] or git_id["effective_email"]
+        console.print(
+            f"\n[bold cyan]Danh tính Git Commit cho repo này:[/] "
+            f"[yellow]{git_id['effective_name'] or '(unset)'} <{git_id['effective_email'] or '(unset)'}>[/] ({git_id['scope']})"
+        )
+        if Confirm.ask("Cấu hình / khóa danh tính Git (--local) cho repo này?", default=bool(git_id["mismatch_reasons"])):
+            g_name = Prompt.ask("Git user.name", default=cur_g_name or "FUCLU").strip()
+            g_email = Prompt.ask("Git user.email", default=cur_g_email).strip()
+            if g_name and g_email:
+                _set_repo_git_identity(g_name, g_email, save_to_cfg=False)
+                cfg["git_user_name"] = g_name
+                cfg["git_user_email"] = g_email
+
     save_config(cfg)
-    console.print(f"\n[bold green]✔ Thiết lập thành công![/] Engine: [bold cyan]{cfg['engine']}[/] | Model: [bold yellow]{cfg['model']}[/] | Prompt: [magenta]{cfg.get('prompt_profile')}[/]\n")
+    console.print(
+        f"\n[bold green]✔ Thiết lập thành công![/] Engine: [bold cyan]{cfg['engine']}[/] | "
+        f"Model: [bold yellow]{cfg['model']}[/] | Prompt: [magenta]{cfg.get('prompt_profile')}[/] | "
+        f"Auto-Sync GitHub: [green]{'ON' if cfg.get('auto_sync_github', True) else 'OFF'}[/]\n"
+    )
 
 
 def cmd_auth(username: Optional[str] = None, key: Optional[str] = None):
@@ -760,236 +1169,181 @@ def _prompt_benchmark_selection(
         console.print(f"[bold red]✘ Lựa chọn không hợp lệ:[/] '{raw}'. Hãy nhập [yellow]1..{len(benchmarks)}[/], dạng list [yellow]1,2,3[/], [cyan]paper_core[/], [cyan]all[/], hoặc [dim]0[/].")
 
 
-def cmd_generate():
-    """Trigger generation via Kaggle GPU or Commercial API with full options and progress."""
+def cmd_generate(from_run_all: bool = False, resume_pending: Optional[dict] = None) -> bool:
+    """Trigger generation via Kaggle GPU or Commercial API with full options, pause/resume, and progress."""
     render_header()
     cfg = load_config()
     console.print(f"[bold cyan]Phase 1a: Source-Level Metamorphic Variant Generation[/]\n")
 
-    # Step 1: Dynamic Benchmark Code Selection (supports list e.g. 1,2,3)
-    picked_bms = _prompt_benchmark_selection(
-        table_title="Available C Benchmarks (Input từ source/)",
-        default_choice="paper_core",
-        show_orig_col=False,
-    )
-    if not picked_bms:
-        console.print("[yellow]Cancelled. Returning to main menu...[/]")
-        return
-    selected_files: List[str] = [bm["file"] for bm in picked_bms]
-
-    # Step 2: Dynamic Focus Strategies Selection (supports list e.g. 1,2)
-    focus_items = _get_prompt_focuses()
-    f_tbl = Table(box=box.ROUNDED, title="[bold yellow]Focus Strategies (Loaded dynamically from prompts/)[/]")
-    f_tbl.add_column("STT", style="bold cyan", justify="center", width=6)
-    f_tbl.add_column("Focus ID", style="yellow", justify="center", width=10)
-    f_tbl.add_column("Prompt Strategy", style="white")
-    for idx, (fid, fdesc) in enumerate(focus_items, 1):
-        f_tbl.add_row(str(idx), f"focus_{fid}", fdesc)
-    console.print("")
-    console.print(f_tbl)
-    console.print("[dim]Chọn [bold cyan]all[/] hoặc nhập list (vd: [bold yellow]1,2[/], [bold yellow]1,3[/], [bold yellow]1-3[/]) | [dim]0/back để hủy[/][/]")
-
-    focus_ids = [fid for fid, _ in focus_items]
-    focus_alias = {f"focus_{fid}".lower(): fid for fid, _ in focus_items}
-    focus_alias.update({f"f{fid}".lower(): fid for fid, _ in focus_items})
-    while True:
-        focus_choice = Prompt.ask("Chọn focus strategy", default="all").strip()
-        picked_focus = _parse_multi_selection(focus_choice, focus_ids, alias_map=focus_alias)
-        if picked_focus is None:
-            return
-        if picked_focus:
-            selected_focuses = picked_focus
-            break
-        console.print(f"[bold red]✘ Focus không hợp lệ:[/] '{focus_choice}'.")
-
-    # Step 3: Prompt Profile Selection (CodeGenome Repo vs Paper CoT + Strict vs Both)
-    p_tbl = Table(box=box.ROUNDED, title="[bold magenta]Prompt Profiles (Hỗ Trợ Cả 2 Chuẩn)[/]")
-    p_tbl.add_column("STT", style="bold cyan", justify="center", width=6)
-    p_tbl.add_column("Profile", style="bold white", width=14)
-    p_tbl.add_column("Mô Tả", style="white")
-    p_tbl.add_row("1", "codegenome", "Prompt nguyên bản CodeGenome (agentic/merola, ngắn gọn)")
-    p_tbl.add_row("2", "cot_strict", "Paper CoT (<think> từng bước) + khóa chuẩn C99/I/O/headers (file gắn hậu tố __cot.c)")
-    p_tbl.add_row("both", "1,2 (cả 2)", "Chạy cả 2 profile để so sánh tỷ lệ đạt Phase 2 & độ lệch cấu trúc")
-    console.print("")
-    console.print(p_tbl)
-
-    def_prof = cfg.get("prompt_profile", "codegenome")
-    while True:
-        prof_in = Prompt.ask("Chọn Prompt Profile ([dim]1/codegenome, 2/cot_strict, both, 0=hủy[/])", default=def_prof).strip().lower()
-        if prof_in in ["0", "back", "b", "cancel"]:
-            return
-        if prof_in in ["1", "codegenome"]:
-            selected_profiles = ["codegenome"]
-            break
-        if prof_in in ["2", "cot_strict", "cot"]:
-            selected_profiles = ["cot_strict"]
-            break
-        if prof_in in ["both", "all", "1,2", "1 2", "1-2"]:
-            selected_profiles = ["codegenome", "cot_strict"]
-            break
-        console.print(f"[bold red]✘ Profile không hợp lệ:[/] '{prof_in}'.")
-
-    # Step 4: Seeds Selection (Preset or custom list)
-    cfg_seeds = cfg.get("seeds", [42, 100, 202, 303, 404])
-    seed_presets = {
-        "quick": [42, 100],
-        "standard": [42, 100, 202],
-        "research": [42, 100, 202, 303, 404],
-    }
-    console.print(
-        "\n[bold cyan]Số lượng Seeds (độ lặp thống kê cho mỗi Focus):[/]\n"
-        "  [yellow]config[/]   : Dùng theo config.json " + f"([cyan]{len(cfg_seeds)} seeds: {cfg_seeds}[/])\n"
-        "  [yellow]quick[/]    : 2 seeds [dim]([42, 100]) — chạy thử nhanh[/]\n"
-        "  [yellow]standard[/] : 3 seeds [dim]([42, 100, 202]) — cân bằng[/]\n"
-        "  [yellow]research[/] : 5 seeds [dim]([42, 100, 202, 303, 404]) — đủ Mean±Std & bù tỷ lệ rớt Phase 2[/]\n"
-        "  [dim]Hoặc nhập danh sách số nguyên tùy chọn (vd: 11,22,33)[/]"
-    )
-    while True:
-        s_in = Prompt.ask("Chọn seeds", default="config").strip().lower()
-        if s_in in ["0", "back", "b", "cancel"]:
-            return
-        if s_in == "config":
-            seeds = list(cfg_seeds)
-            break
-        if s_in in seed_presets:
-            seeds = list(seed_presets[s_in])
-            break
-        toks = [t.strip() for t in re.split(r"[,\s]+", s_in) if t.strip()]
-        if toks and all(t.lstrip("-").isdigit() for t in toks):
-            seeds = [int(t) for t in toks]
-            break
-        console.print(f"[bold red]✘ Seeds không hợp lệ:[/] '{s_in}'.")
-
-    per_file_1a = len(selected_focuses) * len(seeds) * len(selected_profiles)
-    total_tasks = len(selected_files) * per_file_1a
-
-    # Dispatch to Engine
     engine = cfg.get("engine", "kaggle_gpu")
+    if not resume_pending:
+        existing_pending = load_pending_job()
+        if (
+            engine == "kaggle_gpu"
+            and existing_pending
+            and existing_pending.get("mode", "source_gen") != "binary_llm"
+            and existing_pending.get("status") in ("awaiting_pull", "running", "partial")
+        ):
+            console.print(Panel(
+                f"[bold yellow]Đang có phiên Kaggle chưa hoàn tất/chưa kéo đủ:[/] "
+                f"model=[cyan]{existing_pending.get('model')}[/], sig=[magenta]{existing_pending.get('run_signature') or 'N/A'}[/]",
+                box=box.ROUNDED,
+                border_style="yellow",
+            ))
+            if Confirm.ask("Bạn có muốn [bold green]resume[/] phiên cũ này thay vì tạo phiên mới không?", default=True):
+                return cmd_resume(allow_pipeline_continue=not from_run_all)
+
+    if resume_pending:
+        selected_files = list(resume_pending.get("targets", []))
+        selected_focuses = list(resume_pending.get("focuses", ["1", "2", "3", "4", "5"]))
+        selected_profiles = list(resume_pending.get("prompt_profiles", ["codegenome"]))
+        seeds = list(resume_pending.get("seeds", cfg.get("seeds", [42, 100, 202, 303, 404])))
+        per_file_1a = len(selected_focuses) * len(seeds) * len(selected_profiles)
+        total_tasks = len(selected_files) * per_file_1a
+        engine = "commercial_api"
+    else:
+        # Step 1: Dynamic Benchmark Code Selection (supports list e.g. 1,2,3)
+        picked_bms = _prompt_benchmark_selection(
+            table_title="Available C Benchmarks (Input từ source/)",
+            default_choice="paper_core",
+            show_orig_col=False,
+        )
+        if not picked_bms:
+            console.print("[yellow]Cancelled. Returning to main menu...[/]")
+            return False
+        selected_files = [bm["file"] for bm in picked_bms]
+
+        # Step 2: Dynamic Focus Strategies Selection (supports list e.g. 1,2)
+        focus_items = _get_prompt_focuses()
+        f_tbl = Table(box=box.ROUNDED, title="[bold yellow]Focus Strategies (Loaded dynamically from prompts/)[/]")
+        f_tbl.add_column("STT", style="bold cyan", justify="center", width=6)
+        f_tbl.add_column("Focus ID", style="yellow", justify="center", width=10)
+        f_tbl.add_column("Prompt Strategy", style="white")
+        for idx, (fid, fdesc) in enumerate(focus_items, 1):
+            f_tbl.add_row(str(idx), f"focus_{fid}", fdesc)
+        console.print("")
+        console.print(f_tbl)
+        console.print("[dim]Chọn [bold cyan]all[/] hoặc nhập list (vd: [bold yellow]1,2[/], [bold yellow]1,3[/], [bold yellow]1-3[/]) | [dim]0/back để hủy[/][/]")
+
+        focus_ids = [fid for fid, _ in focus_items]
+        focus_alias = {f"focus_{fid}".lower(): fid for fid, _ in focus_items}
+        focus_alias.update({f"f{fid}".lower(): fid for fid, _ in focus_items})
+        while True:
+            focus_choice = Prompt.ask("Chọn focus strategy", default="all").strip()
+            picked_focus = _parse_multi_selection(focus_choice, focus_ids, alias_map=focus_alias)
+            if picked_focus is None:
+                return False
+            if picked_focus:
+                selected_focuses = picked_focus
+                break
+            console.print(f"[bold red]✘ Focus không hợp lệ:[/] '{focus_choice}'.")
+
+        # Step 3: Prompt Profile Selection (CodeGenome Repo vs Paper CoT + Strict vs Both)
+        p_tbl = Table(box=box.ROUNDED, title="[bold magenta]Prompt Profiles (Hỗ Trợ Cả 2 Chuẩn)[/]")
+        p_tbl.add_column("STT", style="bold cyan", justify="center", width=6)
+        p_tbl.add_column("Profile", style="bold white", width=14)
+        p_tbl.add_column("Mô Tả", style="white")
+        p_tbl.add_row("1", "codegenome", "Prompt nguyên bản CodeGenome (agentic/merola, ngắn gọn)")
+        p_tbl.add_row("2", "cot_strict", "Paper CoT (<think> từng bước) + khóa chuẩn C99/I/O/headers (file gắn hậu tố __cot.c)")
+        p_tbl.add_row("both", "1,2 (cả 2)", "Chạy cả 2 profile để so sánh tỷ lệ đạt Phase 2 & độ lệch cấu trúc")
+        console.print("")
+        console.print(p_tbl)
+
+        def_prof = cfg.get("prompt_profile", "codegenome")
+        while True:
+            prof_in = Prompt.ask("Chọn Prompt Profile ([dim]1/codegenome, 2/cot_strict, both, 0=hủy[/])", default=def_prof).strip().lower()
+            if prof_in in ["0", "back", "b", "cancel"]:
+                return False
+            if prof_in in ["1", "codegenome"]:
+                selected_profiles = ["codegenome"]
+                break
+            if prof_in in ["2", "cot_strict", "cot"]:
+                selected_profiles = ["cot_strict"]
+                break
+            if prof_in in ["both", "all", "1,2", "1 2", "1-2"]:
+                selected_profiles = ["codegenome", "cot_strict"]
+                break
+            console.print(f"[bold red]✘ Profile không hợp lệ:[/] '{prof_in}'.")
+
+        # Step 4: Seeds Selection (Preset or custom list)
+        cfg_seeds = cfg.get("seeds", [42, 100, 202, 303, 404])
+        seed_presets = {
+            "quick": [42, 100],
+            "standard": [42, 100, 202],
+            "research": [42, 100, 202, 303, 404],
+        }
+        console.print(
+            "\n[bold cyan]Số lượng Seeds (độ lặp thống kê cho mỗi Focus):[/]\n"
+            "  [yellow]config[/]   : Dùng theo config.json " + f"([cyan]{len(cfg_seeds)} seeds: {cfg_seeds}[/])\n"
+            "  [yellow]quick[/]    : 2 seeds [dim]([42, 100]) — chạy thử nhanh[/]\n"
+            "  [yellow]standard[/] : 3 seeds [dim]([42, 100, 202]) — cân bằng[/]\n"
+            "  [yellow]research[/] : 5 seeds [dim]([42, 100, 202, 303, 404]) — đủ Mean±Std & bù tỷ lệ rớt Phase 2[/]\n"
+            "  [dim]Hoặc nhập danh sách số nguyên tùy chọn (vd: 11,22,33)[/]"
+        )
+        while True:
+            s_in = Prompt.ask("Chọn seeds", default="config").strip().lower()
+            if s_in in ["0", "back", "b", "cancel"]:
+                return False
+            if s_in == "config":
+                seeds = list(cfg_seeds)
+                break
+            if s_in in seed_presets:
+                seeds = list(seed_presets[s_in])
+                break
+            toks = [t.strip() for t in re.split(r"[,\s]+", s_in) if t.strip()]
+            if toks and all(t.lstrip("-").isdigit() for t in toks):
+                seeds = [int(t) for t in toks]
+                break
+            console.print(f"[bold red]✘ Seeds không hợp lệ:[/] '{s_in}'.")
+
+        per_file_1a = len(selected_focuses) * len(seeds) * len(selected_profiles)
+        total_tasks = len(selected_files) * per_file_1a
+
+        # Dispatch to Engine
+        engine = cfg.get("engine", "kaggle_gpu")
 
     if engine == "kaggle_gpu":
-        user = cfg.get("kaggle", {}).get("username", "luhngfuc")
-        kernel_id = sync_kernel_metadata(cfg)
+        update_pipeline_state("1a", "in_progress", flow="run_all" if from_run_all else "generate")
+        latest_sources = {}
+        for f in sorted(glob.glob(os.path.join(SOURCE_DIR, "*.c"))):
+            with open(f, "r", encoding="utf-8") as sf:
+                latest_sources[os.path.basename(f)] = sf.read()
+        latest_prompts = _collect_prompts_payload()
 
-        summary_panel = (
-            f"[bold cyan]Engine:[/] Kaggle GPU T4 (Cloud Runner)\n"
-            f"[bold cyan]Kaggle Account:[/] [yellow]{user}[/]\n"
-            f"[bold cyan]Model:[/] [bold yellow]{cfg.get('model')}[/]\n"
+        payload_data = {"sources": latest_sources, "prompts": latest_prompts}
+        job_data = {
+            "mode": "source_gen",
+            "targets": selected_files,
+            "focuses": selected_focuses,
+            "seeds": seeds,
+            "model": cfg.get("model", "qwen2.5-coder:7b"),
+            "prompt_profiles": selected_profiles,
+        }
+        summary_lines = (
             f"[bold cyan]Prompt Profiles:[/] [magenta]{', '.join(selected_profiles)}[/]\n"
             f"[bold cyan]Targets:[/] {', '.join(selected_files)}\n"
-            f"[bold cyan]Focuses:[/] {selected_focuses} | [bold cyan]Seeds:[/] {seeds} ([yellow]{per_file_1a}/file[/], tổng [bold green]{total_tasks} variants[/])\n"
-            f"[dim]Quy trình: Đồng bộ cấu hình ➔ Xác nhận đẩy GitHub ➔ Chạy trên Kaggle GPU ➔ Tải kết quả về[/]"
+            f"[bold cyan]Focuses:[/] {selected_focuses} | [bold cyan]Seeds:[/] {seeds} ([yellow]{per_file_1a}/file[/], tổng [bold green]{total_tasks} variants[/])"
         )
-        console.print(Panel(summary_panel, title="[bold green]Phase 1: Metamorphic Variant Generation[/]", box=box.ROUNDED))
-
-        # 1. Tự động đóng gói lại mã nguồn C và Prompt mới nhất vào Notebook
-        try:
-            nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
-            if os.path.exists(nb_path):
-                latest_sources = {}
-                for f in sorted(glob.glob(os.path.join(SOURCE_DIR, "*.c"))):
-                    with open(f, "r", encoding="utf-8") as sf:
-                        latest_sources[os.path.basename(f)] = sf.read()
-                latest_prompts = _collect_prompts_payload()
-
-                with open(nb_path, "r", encoding="utf-8") as f:
-                    nb = json.load(f)
-
-                for cell in nb.get("cells", []):
-                    joined = "".join(cell.get("source", []))
-                    if "PAYLOAD = {" in joined or "JOB_CONFIG = {" in joined:
-                        payload_data = {"sources": latest_sources, "prompts": latest_prompts}
-                        job_data = {
-                            "targets": selected_files,
-                            "focuses": selected_focuses,
-                            "seeds": seeds,
-                            "model": cfg.get("model", "qwen2.5-coder:7b"),
-                            "prompt_profiles": selected_profiles,
-                        }
-                        repl_payload = f"PAYLOAD = {json.dumps(payload_data, indent=2)}\n\n"
-                        repl_job = f"JOB_CONFIG = {json.dumps(job_data, indent=2)}\n\n"
-                        anchor_top = "console = Console()\n"
-                        anchor_bot = "BASE_DIR = \"/kaggle/working\""
-                        top_idx = joined.find(anchor_top)
-                        bot_idx = joined.find(anchor_bot)
-                        if top_idx != -1 and bot_idx != -1:
-                            head = joined[:top_idx + len(anchor_top)] + "\n"
-                            tail = joined[bot_idx:]
-                            joined = head + repl_payload + repl_job + tail
-                            cell["source"] = [l + "\n" for l in joined.splitlines()]
-                            break
-                        else:
-                            joined = re.sub(r'PAYLOAD\s*=\s*\{.*?\n\}\n', lambda m: repl_payload, joined, flags=re.DOTALL)
-                            joined = re.sub(r'JOB_CONFIG\s*=\s*\{.*?\n\}\n', lambda m: repl_job, joined, flags=re.DOTALL)
-                            cell["source"] = [l + "\n" for l in joined.splitlines()]
-                            break
-
-                with open(nb_path, "w", encoding="utf-8") as f:
-                    json.dump(nb, f, indent=1)
-                console.print(f"[bold green]✔ Đã cập nhật Notebook với targets:[/] [cyan]{selected_files}[/]")
-        except Exception as e:
-            console.print(f"[bold yellow]Lưu ý cập nhật notebook:[/] {e}")
-
-        # 2. Tự động commit và đẩy mọi thay đổi lên GitHub
-        console.print("")
-        console.print(Rule("[bold cyan]Tự động đồng bộ lên GitHub & Kaggle GPU[/]", align="left", style="cyan"))
-        try:
-            git_st = subprocess.run(["git", "status", "--porcelain"], cwd=BASE_DIR, capture_output=True, text=True)
-            if git_st.stdout.strip():
-                with console.status("[bold green]Phát hiện thay đổi, đang tự động đẩy lên GitHub...", spinner="dots"):
-                    subprocess.run(["git", "add", "."], cwd=BASE_DIR, check=True)
-                    subprocess.run(["git", "commit", "-m", f"Auto-sync: update benchmarks ({', '.join(selected_files)}) and Kaggle notebook"], cwd=BASE_DIR, check=False)
-                    p_push = subprocess.run(["git", "push"], cwd=BASE_DIR, capture_output=True, text=True)
-                if p_push.returncode == 0:
-                    console.print("[bold green]✔ Đã tự động đẩy các thay đổi mới nhất lên GitHub![/]")
-                else:
-                    console.print(f"[dim yellow]Lưu ý git push: {p_push.stderr.strip() or p_push.stdout.strip()}[/]")
-            else:
-                console.print("[bold green]✔ Mã nguồn trên GitHub đã ở trạng thái mới nhất![/]")
-        except Exception as e:
-            console.print(f"[dim yellow]Kiểm tra Git: {e}[/]")
-
-        # 3. Tự động đẩy notebook mới nhất lên Kaggle GPU
-        k_env = get_kaggle_env(cfg)
-        k_cmd = get_kaggle_cmd() + ["kernels", "push", "-p", NOTEBOOKS_DIR]
-        with console.status("[bold green]Đang tự động đẩy notebook mới nhất lên Kaggle GPU...", spinner="dots"):
-            p = subprocess.run(k_cmd, capture_output=True, text=True, env=k_env)
-        if p.returncode == 0:
-            console.print("[bold green]✔ Đã tự động đẩy notebook mới nhất lên Kaggle GPU thành công![/]")
-            if p.stdout.strip():
-                console.print(f"[dim]{p.stdout.strip()}[/]")
-        else:
-            err_msg = p.stderr.strip() or p.stdout.strip()
-            console.print(f"[yellow]Thông báo Kaggle push:[/] {err_msg}")
-
-        # 4. Direct guide for Kaggle
-        kaggle_url = f"https://www.kaggle.com/code/{user}/nextgen-generator"
-        inst_text = (
-            f"[bold green]1.[/] Mở notebook trên Kaggle: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
-            f"   [dim](Hoặc tạo Notebook mới trên Kaggle và import từ GitHub: https://github.com/FUCLU/Next-Gen-Reproduce)[/]\n"
-            f"[bold green]2.[/] Trong Settings (cột phải): Chọn [bold yellow]Accelerator: GPU T4[/] và bật [bold yellow]Internet: On[/]\n"
-            f"[bold green]3.[/] Bấm [bold white]Run All[/] để thực thi sinh biến thể trên Kaggle GPU\n"
-            f"[bold green]4.[/] Khi hoàn tất, quay lại đây nhấn [bold yellow]Enter[/] (hoặc gõ [bold yellow]pull[/]) để tải biến thể về máy!"
+        ok = _dispatch_kaggle_notebook_job(
+            cfg=cfg,
+            job_mode="source_gen",
+            payload_data=payload_data,
+            job_data=job_data,
+            total_tasks=total_tasks,
+            panel_title="[bold green]Phase 1a: Source-Level Metamorphic Variant Generation[/]",
+            summary_body=summary_lines,
+            pipeline_mode="run_all" if from_run_all else "generate",
+            commit_label=", ".join(selected_files),
         )
-        console.print(Panel(inst_text, title="[bold cyan]Hướng dẫn thực thi trên Kaggle GPU[/]", box=box.ROUNDED))
-
-        # 4. Pull variants when ready
-        action = Prompt.ask("\nNhấn [bold green]Enter[/] (hoặc gõ 'pull') khi Kaggle chạy xong để tải variants ([dim]'skip' để bỏ qua[/])", default="pull").strip().lower()
-        if action != "skip":
-            try:
-                subprocess.run([sys.executable, os.path.join(BASE_DIR, "manage_kaggle.py"), "pull"])
-            except Exception as e:
-                console.print(f"[yellow]Lưu ý kéo file:[/] {e}")
-
-        # Check status of variants
-        n_pulled = len(get_all_variant_files())
-        if n_pulled > 0:
-            console.print(f"\n[bold green]✔ Stage 1 hoàn tất: Đã có {n_pulled} biến thể mã C trong {VARIANTS_DIR}/ sẵn sàng cho Stage 2![/]")
+        if ok:
+            update_pipeline_state("1a", "done")
         else:
-            console.print(f"\n[yellow]Hiện tại {VARIANTS_DIR}/ chưa có file biến thể mã C (.c).[/]")
-            console.print("[dim]Sau khi Kaggle chạy xong, bạn có thể gõ lệnh 'python manage_kaggle.py pull' bất cứ lúc nào để tải về.[/]\n")
+            update_pipeline_state("1a", "awaiting_pull")
+        return ok
 
     else:
         # Commercial API Engine
+        update_pipeline_state("1a", "in_progress", flow="run_all" if from_run_all else "generate")
         provider = cfg.get("api_provider", "openrouter")
         model = cfg.get("model", "gpt-4o-mini")
         api_key = cfg.get("api_key", "")
@@ -998,7 +1352,7 @@ def cmd_generate():
             console.print(f"[bold red]✘ {provider.upper()} API Key is missing![/]")
             key_in = Prompt.ask(f"Enter {provider.upper()} API Key ([dim]'back' to cancel[/])", password=True)
             if key_in.lower() in ["back", "b"]:
-                return
+                return False
             cfg["api_key"] = key_in.strip()
             save_config(cfg)
             api_key = cfg["api_key"]
@@ -1016,11 +1370,13 @@ def cmd_generate():
         )
         console.print(Panel(summary_panel, title="[bold magenta]Commercial API Generation Plan[/]", box=box.ROUNDED))
 
-        if not Confirm.ask("Proceed with API code generation?", default=True):
+        if not resume_pending and not Confirm.ask("Proceed with API code generation?", default=True):
             console.print("[yellow]Cancelled.[/]")
-            return
+            return False
 
-        # Build task list
+        # Build task list & detect already-generated files on disk for safe API resume
+        safe_model = model.replace(":", "-").replace("/", "_")
+        existing_var_map = {os.path.basename(p): p for p in get_all_variant_files()}
         taskList = []
         for sf in selected_files:
             src_name = sf[:-2]
@@ -1028,40 +1384,72 @@ def cmd_generate():
             with open(src_full_path, "r", encoding="utf-8") as f:
                 code_content = f.read()
             for prof in selected_profiles:
+                profile_suffix = "__cot" if prof == "cot_strict" else ""
                 for foc in selected_focuses:
                     for sd in seeds:
-                        taskList.append((sf, src_name, code_content, foc, sd, prof))
+                        expected_fn = f"{src_name}__{safe_model}__f{foc}__s{sd}{profile_suffix}.c"
+                        taskList.append((sf, src_name, code_content, foc, sd, prof, expected_fn))
+
+        pending_api_1a = {
+            "status": "in_progress",
+            "targets": selected_files,
+            "focuses": selected_focuses,
+            "prompt_profiles": selected_profiles,
+            "seeds": seeds,
+            "total_tasks": len(taskList),
+            "model": model,
+            "api_provider": provider,
+            "pipeline_mode": "run_all" if from_run_all else "generate",
+            "started_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
+        save_local_api_1a_pending(pending_api_1a)
 
         results_list = []
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[bold cyan]{task.description}"),
-            BarColumn(),
-            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
-            TimeRemainingColumn(),
-            console=console
-        ) as progress:
-            gen_task = progress.add_task(f"[bold magenta]Calling {provider.upper()}...", total=len(taskList))
+        try:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[bold cyan]{task.description}"),
+                BarColumn(),
+                TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+                TimeRemainingColumn(),
+                console=console
+            ) as progress:
+                gen_task = progress.add_task(f"[bold magenta]Calling {provider.upper()}...", total=len(taskList))
 
-            for sf, src_name, code_content, foc, sd, prof in taskList:
-                progress.update(gen_task, description=f"[bold magenta]Generating:[/] {src_name} [{prof}] F{foc} S{sd}")
-                res = generate_variant_commercial(
-                    source_code=code_content,
-                    focus_id=foc,
-                    provider=provider,
-                    model=model,
-                    api_key=api_key,
-                    seed=sd,
-                    prompt_profile=prof,
-                    source_name=src_name,
-                )
-                if res.get("success"):
-                    saved_path = save_variant(res, src_name, VARIANTS_DIR)
-                    s_flag = "OK" if res.get("sanity_ok", True) else f"WARN({','.join(res.get('sanity_warnings', []))[:18]})"
-                    results_list.append((src_name, prof, foc, sd, "OK", s_flag, res["duration_seconds"], os.path.basename(saved_path) if saved_path else ""))
-                else:
-                    results_list.append((src_name, prof, foc, sd, f"ERROR: {res.get('error', '')[:25]}", "-", res.get("duration_seconds", 0), ""))
-                progress.advance(gen_task)
+                for sf, src_name, code_content, foc, sd, prof, expected_fn in taskList:
+                    existing_p = existing_var_map.get(expected_fn)
+                    if existing_p and os.path.exists(existing_p) and os.path.getsize(existing_p) > 0:
+                        progress.update(gen_task, description=f"[dim]Skip (đã có):[/] {expected_fn}")
+                        results_list.append((src_name, prof, foc, sd, "OK", "CACHED", 0.0, expected_fn))
+                        progress.advance(gen_task)
+                        continue
+
+                    progress.update(gen_task, description=f"[bold magenta]Generating:[/] {src_name} [{prof}] F{foc} S{sd}")
+                    res = generate_variant_commercial(
+                        source_code=code_content,
+                        focus_id=foc,
+                        provider=provider,
+                        model=model,
+                        api_key=api_key,
+                        seed=sd,
+                        prompt_profile=prof,
+                        source_name=src_name,
+                    )
+                    if res.get("success"):
+                        saved_path = save_variant(res, src_name, VARIANTS_DIR)
+                        s_flag = "OK" if res.get("sanity_ok", True) else f"WARN({','.join(res.get('sanity_warnings', []))[:18]})"
+                        results_list.append((src_name, prof, foc, sd, "OK", s_flag, res["duration_seconds"], os.path.basename(saved_path) if saved_path else ""))
+                    else:
+                        results_list.append((src_name, prof, foc, sd, f"ERROR: {res.get('error', '')[:25]}", "-", res.get("duration_seconds", 0), ""))
+                    progress.advance(gen_task)
+        except (KeyboardInterrupt, EOFError):
+            pending_api_1a["status"] = "interrupted"
+            save_local_api_1a_pending(pending_api_1a)
+            update_pipeline_state("1a", "interrupted")
+            console.print("\n[yellow]Đã tạm dừng gọi Commercial API (Ctrl+C). Các file .c đã sinh được giữ nguyên — gõ 'resume' (r) để chạy tiếp phần còn lại![/]")
+            return False
+
+        clear_local_api_1a_pending()
 
         # Summary of generated variants
         summary_table = Table(title="Generated Variants Summary", box=box.ROUNDED)
@@ -1082,6 +1470,726 @@ def cmd_generate():
         console.print(summary_table)
         console.print(f"\n[bold green]✔ Generation finished! Variants saved in {VARIANTS_DIR}/[/]")
         console.print("[dim]Next Step: Run [bold yellow]4 (validate)[/] to compile and test functional equivalence.[/]\n")
+        update_pipeline_state("1a", "done")
+        _sync_github_repo(reason=f"phase 1a commercial api ({', '.join(selected_files)})")
+        return True
+
+
+def _has_pulled_artifacts_for_mode(mode: str = "source_gen") -> int:
+    """Count local artifacts produced by a Kaggle run for either Phase 1a ('source_gen') or Phase 1b ('binary_llm')."""
+    if mode == "binary_llm":
+        bin_cnt = sum(1 for b in get_all_binary_files() if "__binllm__" in os.path.basename(b))
+        patch_cnt = len(_read_jsonl_rows(os.path.join(RESULTS_DIR, "binary_llm_patches.jsonl")))
+        return max(bin_cnt, patch_cnt)
+    return len(get_all_variant_files())
+
+
+def _collect_binllm_kaggle_payload() -> tuple:
+    """Collect tests/*.json and minimal src/ modules so Kaggle Linux can run Phase 1b cleanly."""
+    tests_map = {}
+    if os.path.isdir(TESTS_DIR):
+        for fn in sorted(os.listdir(TESTS_DIR)):
+            if fn.endswith(".json"):
+                with open(os.path.join(TESTS_DIR, fn), "r", encoding="utf-8") as tf:
+                    tests_map[fn] = tf.read()
+
+    module_paths = [
+        "src/__init__.py",
+        "src/stage1_generator/__init__.py",
+        "src/stage1_generator/binary_llm_mutator.py",
+        "src/stage2_validator/__init__.py",
+        "src/stage2_validator/compiler.py",
+        "src/stage2_validator/tester.py",
+    ]
+    modules_map = {}
+    for rel in module_paths:
+        full_p = os.path.join(BASE_DIR, rel.replace("/", os.sep))
+        if os.path.exists(full_p):
+            with open(full_p, "r", encoding="utf-8") as mf:
+                modules_map[rel] = mf.read()
+        elif rel.endswith("__init__.py"):
+            modules_map[rel] = ""
+    return tests_map, modules_map
+
+
+def _dispatch_kaggle_notebook_job(
+    cfg: dict,
+    job_mode: str,
+    payload_data: dict,
+    job_data: dict,
+    total_tasks: int,
+    panel_title: str,
+    summary_body: str,
+    pipeline_mode: str = "generate",
+    commit_label: str = "targets",
+) -> bool:
+    """Shared Kaggle GPU notebook packager, GitHub/Kaggle pusher, and pull/watch/pause handler for Phase 1a & 1b."""
+    from manage_kaggle import (
+        ensure_checkpoint_dataset,
+        compute_notebook_logic_sha256,
+        compute_run_signature,
+        pull_results,
+        watch_kernel,
+        inspect_checkpoint_sources,
+    )
+
+    user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+    ckpt_ds, ds_ok = ensure_checkpoint_dataset(cfg)
+    kernel_id = sync_kernel_metadata(cfg, extra_dataset_sources=[ckpt_ds] if ds_ok else None)
+    ckpt_interval = int(cfg.get("checkpoint_interval_seconds", 180))
+    ckpt_every_n = int(cfg.get("checkpoint_every_n", 5))
+    run_signature = ""
+
+    summary_panel = (
+        f"[bold cyan]Engine:[/] Kaggle GPU T4 (Cloud Runner)\n"
+        f"[bold cyan]Kaggle Account:[/] [yellow]{user}[/]\n"
+        f"[bold cyan]Checkpoint Dataset:[/] [green]{ckpt_ds}[/] [dim](sync mỗi {ckpt_interval}s hoặc {ckpt_every_n} items; auto-reset nếu đổi mode/model/notebook)[/]\n"
+        f"[bold cyan]Model:[/] [bold yellow]{cfg.get('model')}[/]\n"
+        f"{summary_body}\n"
+        f"[dim]Quy trình: Đồng bộ cấu hình ➔ Đẩy GitHub ➔ Chạy trên Kaggle GPU ➔ Tải kết quả về[/]"
+    )
+    console.print(Panel(summary_panel, title=panel_title, box=box.ROUNDED))
+
+    # 1. Đóng gói payload & job_config vào kaggle_generator.ipynb
+    try:
+        nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
+        if os.path.exists(nb_path):
+            with open(nb_path, "r", encoding="utf-8") as f:
+                nb = json.load(f)
+
+            logic_sha256 = compute_notebook_logic_sha256(nb)
+            full_job = dict(job_data)
+            full_job.update({
+                "mode": job_mode,
+                "kaggle_username": user,
+                "checkpoint_dataset": ckpt_ds,
+                "checkpoint_interval_seconds": ckpt_interval,
+                "checkpoint_every_n": ckpt_every_n,
+                "notebook_logic_sha256": logic_sha256,
+            })
+            run_signature = compute_run_signature(payload_data, full_job)
+
+            for cell in nb.get("cells", []):
+                joined = "".join(cell.get("source", []))
+                if "PAYLOAD = {" in joined or "JOB_CONFIG = {" in joined:
+                    repl_payload = f"PAYLOAD = {json.dumps(payload_data, indent=2)}\n\n"
+                    repl_job = f"JOB_CONFIG = {json.dumps(full_job, indent=2)}\n\n"
+                    anchor_top = "console = Console()\n"
+                    anchor_bot = 'BASE_DIR = "/kaggle/working"'
+                    top_idx = joined.find(anchor_top)
+                    bot_idx = joined.find(anchor_bot)
+                    if top_idx != -1 and bot_idx != -1:
+                        head = joined[:top_idx + len(anchor_top)] + "\n"
+                        tail = joined[bot_idx:]
+                        joined = head + repl_payload + repl_job + tail
+                        cell["source"] = [l + "\n" for l in joined.splitlines()]
+                        break
+                    else:
+                        joined = re.sub(r'PAYLOAD\s*=\s*\{.*?\n\}\n', lambda m: repl_payload, joined, flags=re.DOTALL)
+                        joined = re.sub(r'JOB_CONFIG\s*=\s*\{.*?\n\}\n', lambda m: repl_job, joined, flags=re.DOTALL)
+                        cell["source"] = [l + "\n" for l in joined.splitlines()]
+                        break
+
+            with open(nb_path, "w", encoding="utf-8") as f:
+                json.dump(nb, f, indent=1)
+            console.print(f"[bold green]✔ Đã cập nhật Notebook (mode=[magenta]{job_mode}[/]):[/] [cyan]{commit_label}[/] | [dim]sig={run_signature}[/]")
+    except Exception as e:
+        console.print(f"[bold yellow]Lưu ý cập nhật notebook:[/] {e}")
+
+    # 2. Tự động commit và đẩy mọi thay đổi lên GitHub
+    console.print("")
+    console.print(Rule("[bold cyan]Tự động đồng bộ lên GitHub & Kaggle GPU[/]", align="left", style="cyan"))
+    _sync_github_repo(reason=f"({job_mode}) update {commit_label} and Kaggle notebook")
+
+    # 3. Tự động đẩy notebook mới nhất lên Kaggle GPU
+    k_env = get_kaggle_env(cfg)
+    k_cmd = get_kaggle_cmd() + ["kernels", "push", "-p", NOTEBOOKS_DIR]
+    with console.status("[bold green]Đang tự động đẩy notebook mới nhất lên Kaggle GPU...", spinner="dots"):
+        p = subprocess.run(k_cmd, capture_output=True, text=True, env=k_env)
+    if p.returncode == 0:
+        console.print("[bold green]✔ Đã tự động đẩy notebook mới nhất lên Kaggle GPU thành công![/]")
+        if p.stdout.strip():
+            console.print(f"[dim]{p.stdout.strip()}[/]")
+    else:
+        err_msg = p.stderr.strip() or p.stdout.strip()
+        console.print(f"[yellow]Thông báo Kaggle push:[/] {err_msg}")
+
+    # Save pending job state immediately so Ctrl+C / exit anytime can still resume cleanly
+    pending_job = {
+        "status": "awaiting_pull",
+        "mode": job_mode,
+        "kernel_id": kernel_id,
+        "checkpoint_dataset": ckpt_ds,
+        "run_signature": run_signature,
+        "model": cfg.get("model", "qwen2.5-coder:7b"),
+        "targets": list(job_data.get("targets", [])),
+        "total_tasks": total_tasks,
+        "pipeline_mode": pipeline_mode,
+        "pushed_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    for extra_k in ("focuses", "seeds", "prompt_profiles", "variants_per_target", "max_functions"):
+        if extra_k in job_data:
+            pending_job[extra_k] = job_data[extra_k]
+    save_pending_job(pending_job)
+
+    # 4. Direct guide for Kaggle
+    kaggle_url = f"https://www.kaggle.com/code/{user}/nextgen-generator"
+    inst_text = (
+        f"[bold green]1.[/] Mở notebook trên Kaggle: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
+        f"   [dim](Hoặc tạo Notebook mới trên Kaggle và import từ GitHub: https://github.com/FUCLU/Next-Gen-Reproduce)[/]\n"
+        f"[bold green]2.[/] Trong Settings (cột phải): Chọn [bold yellow]Accelerator: GPU T4[/] và bật [bold yellow]Internet: On[/]\n"
+        f"   [dim]Để tự động đẩy checkpoint lên Dataset [cyan]{ckpt_ds}[/dim]: bật [bold yellow]Add-ons → Secrets[/] với [white]KAGGLE_USERNAME[/] và [white]KAGGLE_KEY[/] (1 lần duy nhất)[/]\n"
+        f"[bold green]3.[/] Bấm [bold white]Run All[/] để thực thi (mode=[magenta]{job_mode}[/]) trên Kaggle GPU\n"
+        f"[bold green]4.[/] Khi hoàn tất, quay lại đây:\n"
+        f"   • Nhấn [bold yellow]Enter[/] (hoặc gõ [bold yellow]pull[/]) để kiểm tra & kéo bản mới nhất về máy\n"
+        f"   • Gõ [bold cyan]watch[/] để theo dõi tự động đến khi xong rồi kéo về\n"
+        f"   • Gõ [bold magenta]exit[/] / [bold magenta]later[/] (hoặc [bold red]Ctrl+C[/]) để thoát tạm — dùng lệnh [bold yellow]resume[/] ([bold yellow]r[/]) để tiếp tục đúng chỗ!"
+    )
+    console.print(Panel(inst_text, title="[bold cyan]Hướng dẫn thực thi trên Kaggle GPU[/]", box=box.ROUNDED))
+
+    # 5. Wait / Watch / Pause / Pull with safe Ctrl+C handling
+    pulled_ok = False
+    try:
+        action = Prompt.ask(
+            "\nNhấn [bold green]Enter[/] ('pull') khi xong | [cyan]'watch'[/] theo dõi | [yellow]'exit'/'later'[/] để lưu & thoát",
+            default="pull",
+        ).strip().lower()
+
+        if action in ["exit", "quit", "later", "pause", "skip", "back", "b", "0"]:
+            _print_resume_hint(pending_job)
+            return False
+
+        if action == "watch":
+            watch_ok = watch_kernel(kernel_id)
+            if watch_ok:
+                pulled_ok = bool(pull_results(kernel_id))
+            if not pulled_ok:
+                pulled_ok = _choose_and_pull_checkpoint(cfg, pending_job)
+        else:
+            with console.status("[bold green]Đang kiểm tra trạng thái Kernel & Checkpoint Dataset...", spinner="dots"):
+                srcs = inspect_checkpoint_sources(cfg=cfg, pending_job=pending_job)
+            kst = srcs["kernel"]
+            dst = srcs["dataset"]
+            if kst.get("is_complete") and dst.get("matches_pending") is not False:
+                pulled_ok = bool(pull_results(kernel_id))
+                if not pulled_ok or _has_pulled_artifacts_for_mode(job_mode) == 0:
+                    pulled_ok = _choose_and_pull_checkpoint(cfg, pending_job)
+            else:
+                if not kst.get("is_complete"):
+                    console.print(f"[yellow]Kernel chưa ở trạng thái 'complete' (hiện tại: [bold]{kst.get('status')}[/]). Mở bảng chọn checkpoint mới nhất...[/]")
+                else:
+                    console.print("[yellow]Phát hiện Checkpoint Dataset có signature khác với phiên push gần nhất. Mở bảng chọn để bạn đối chiếu trước khi kéo...[/]")
+                pulled_ok = _choose_and_pull_checkpoint(cfg, pending_job)
+
+    except (KeyboardInterrupt, EOFError):
+        console.print("\n[yellow]Đã ngắt thao tác chờ (Ctrl+C). Không mất tiến độ trên Kaggle![/]")
+        _print_resume_hint(pending_job)
+        return False
+
+    n_pulled = _has_pulled_artifacts_for_mode(job_mode)
+    if pulled_ok and n_pulled > 0:
+        if _is_pending_run_complete(pending_job):
+            clear_pending_job()
+        else:
+            pending_job["status"] = "partial"
+            save_pending_job(pending_job)
+        if job_mode == "binary_llm":
+            console.print(f"\n[bold green]✔ Phase 1b (Kaggle) hoàn tất: Đã đồng bộ {n_pulled} artifact Binary-LLM vào {BINARIES_DIR}/ & {RESULTS_DIR}/![/]")
+        else:
+            console.print(f"\n[bold green]✔ Phase 1a hoàn tất: Đã có {n_pulled} biến thể mã C trong {VARIANTS_DIR}/ sẵn sàng cho Stage 2![/]")
+        return True
+    else:
+        console.print(f"\n[yellow]Chưa kéo được kết quả mới ({job_mode}). Trạng thái chờ vẫn được giữ nguyên.[/]")
+        _print_resume_hint(pending_job)
+        return False
+
+
+def _choose_and_pull_checkpoint(cfg: dict, pending: Optional[dict] = None) -> bool:
+    """
+    Inspect Kaggle Kernel Output, Kaggle Checkpoint Dataset, and local artifacts,
+    display version comparison so the user can choose the newest source, and pull it.
+    """
+    from manage_kaggle import (
+        inspect_checkpoint_sources,
+        pull_dataset_checkpoint,
+        pull_results,
+        watch_kernel,
+    )
+
+    exp_mode = (pending or {}).get("mode", "source_gen")
+    with console.status("[bold green]Đang đọc metadata checkpoint từ Kaggle & local...", spinner="dots"):
+        info = inspect_checkpoint_sources(cfg=cfg, pending_job=pending)
+
+    k = info["kernel"]
+    d = info["dataset"]
+    loc = info["local"]
+    rec = info["recommended"]
+
+    tbl = Table(box=box.ROUNDED, title="[bold cyan]So Sánh Phiên Bản & Nguồn Checkpoint Hiện Có[/]")
+    tbl.add_column("STT", style="bold yellow", justify="center", width=5)
+    tbl.add_column("Nguồn dữ liệu", style="bold white")
+    tbl.add_column("Trạng thái / Tiến độ", style="cyan")
+    tbl.add_column("Mode / Signature / Model", style="magenta")
+    tbl.add_column("Cập nhật", style="dim")
+    tbl.add_column("Ghi chú", style="green")
+
+    options = []
+
+    ds_model = (d.get("job_summary") or {}).get("model") or "?"
+    ds_mode = d.get("mode") or (d.get("job_summary") or {}).get("mode") or "source_gen"
+    ds_sig = d.get("run_signature") or "-"
+    ds_match_txt = ""
+    if d.get("matches_pending") is True:
+        ds_match_txt = " [green](khớp phiên chờ)[/]"
+    elif d.get("matches_pending") is False:
+        ds_match_txt = " [yellow](khác signature chờ)[/]"
+    if d.get("has_checkpoint"):
+        unit_lbl = "items" if ds_mode == "binary_llm" else "variants"
+        ds_prog = f"{d.get('completed_count', 0)}/{d.get('total_tasks') or '?'} {unit_lbl}"
+        if d.get("reason"):
+            ds_prog += f" ({d['reason']})"
+    else:
+        ds_prog = "[dim]Chưa có checkpoint[/]" if d.get("reachable") else f"[red]{(d.get('error') or 'Không truy cập được')[:32]}[/]"
+    ds_note = "★ MỚI NHẤT / KHUYẾN NGHỊ" if rec == "dataset" else ("Có checkpoint định kỳ" if d.get("has_checkpoint") else "Trống")
+    options.append(("dataset", d.get("dataset_id")))
+    tbl.add_row(
+        str(len(options)),
+        f"Kaggle Dataset ({d.get('dataset_id')})",
+        ds_prog,
+        f"[{ds_mode}] sig={ds_sig} | {ds_model}{ds_match_txt}",
+        str(d.get("updated_at") or "-")[:19],
+        ds_note,
+    )
+
+    k_note = "★ MỚI NHẤT / KHUYẾN NGHỊ" if rec == "kernel" else ("Đã hoàn tất" if k.get("is_complete") else "Chưa hoàn tất")
+    options.append(("kernel", k.get("kernel_id")))
+    tbl.add_row(
+        str(len(options)),
+        f"Kaggle Kernel Output ({k.get('kernel_id')})",
+        f"[bold green]{k.get('status')}[/]" if k.get("is_complete") else f"[yellow]{k.get('status')}[/]",
+        f"[{exp_mode}] sig={(pending or {}).get('run_signature') or '-'} | {(pending or {}).get('model') or cfg.get('model')}",
+        (pending or {}).get("pushed_at", "-")[:19],
+        k_note,
+    )
+
+    if k.get("is_running"):
+        options.append(("watch", k.get("kernel_id")))
+        tbl.add_row(
+            str(len(options)),
+            "Theo dõi Kernel (watch) rồi kéo",
+            "[yellow]Đang chạy trên GPU...[/]",
+            "Chờ xong → pull",
+            "-",
+            "★ KHUYẾN NGHỊ (chờ chạy xong)" if rec == "watch" else "Đợi hoàn tất",
+        )
+
+    loc_model = (loc.get("job_summary") or {}).get("model") or "-"
+    loc_sig = loc.get("run_signature") or "-"
+    loc_mode = loc.get("mode") or exp_mode
+    options.append(("local", VARIANTS_DIR))
+    tbl.add_row(
+        str(len(options)),
+        "Bản Local hiện tại (variants/ & binaries/)",
+        f"{loc.get('c_count', 0)} .c | {loc.get('binllm_count', 0)} binllm",
+        f"[{loc_mode}] sig={loc_sig} | {loc_model}",
+        str(loc.get("updated_at") or "-")[:19],
+        "★ DÙNG BẢN LOCAL" if rec == "local" else "Không tải thêm",
+    )
+
+    console.print("")
+    console.print(tbl)
+
+    default_idx = "1"
+    for idx, (kind, _) in enumerate(options, 1):
+        if kind == rec:
+            default_idx = str(idx)
+            break
+
+    try:
+        choice = Prompt.ask(
+            f"Chọn STT phiên bản muốn kéo/tiếp tục ([dim]1..{len(options)}, '0' = giữ chờ để resume sau[/])",
+            default=default_idx,
+        ).strip().lower()
+    except (KeyboardInterrupt, EOFError):
+        console.print("\n[yellow]Đã hủy lựa chọn (Ctrl+C). Trạng thái vẫn được giữ an toàn.[/]")
+        _print_resume_hint(pending)
+        return False
+
+    if choice in ["0", "back", "b", "exit", "cancel", "q"]:
+        _print_resume_hint(pending)
+        return False
+
+    if not choice.isdigit() or not (1 <= int(choice) <= len(options)):
+        console.print(f"[bold red]✘ Lựa chọn không hợp lệ:[/] '{choice}'.")
+        return False
+
+    sel_kind, sel_target = options[int(choice) - 1]
+    if sel_kind == "dataset":
+        return bool(pull_dataset_checkpoint(sel_target))
+    elif sel_kind == "kernel":
+        ok = bool(pull_results(sel_target))
+        if (not ok or _has_pulled_artifacts_for_mode(exp_mode) == 0) and d.get("has_checkpoint"):
+            if Confirm.ask("Kernel output chưa có artifact mới. Bạn có muốn kéo từ Checkpoint Dataset thay thế không?", default=True):
+                return bool(pull_dataset_checkpoint(d.get("dataset_id")))
+        return ok
+    elif sel_kind == "watch":
+        try:
+            w_ok = watch_kernel(sel_target)
+        except (KeyboardInterrupt, EOFError):
+            console.print("\n[yellow]Đã thoát chế độ theo dõi (Ctrl+C).[/]")
+            _print_resume_hint(pending)
+            return False
+        if w_ok:
+            ok = bool(pull_results(sel_target))
+            if ok and _has_pulled_artifacts_for_mode(exp_mode) > 0:
+                return True
+        if d.get("has_checkpoint") or Confirm.ask("Thử kéo tiến độ hiện có từ Checkpoint Dataset?", default=True):
+            return bool(pull_dataset_checkpoint(d.get("dataset_id")))
+        return False
+    elif sel_kind == "local":
+        return _has_pulled_artifacts_for_mode(exp_mode) > 0 or len(get_all_variant_files()) > 0
+
+    return False
+
+
+def _inspect_pipeline_progress() -> dict:
+    """
+    Inspect pending jobs + on-disk artifacts across Phase 1a/1b/1c -> 2 -> 3 -> 4
+    to pinpoint exactly which stage was interrupted and what should run next on resume.
+    """
+    pending_kaggle = load_pending_job()
+    pending_local_1a = load_local_api_1a_pending()
+    pending_local_1b = load_local_binllm_pending()
+    pipe_state = load_pipeline_state()
+
+    var_files = get_all_variant_files()
+    bin_files = get_all_binary_files()
+    bin_names = [os.path.basename(b) for b in bin_files]
+    n_var = len(var_files)
+    n_bin = len(bin_files)
+    n_binllm_bin = sum(1 for b in bin_names if "__binllm__" in b)
+
+    binllm_rows = _read_jsonl_rows(os.path.join(RESULTS_DIR, "binary_llm_patches.jsonl"))
+    trad_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "traditional_baselines.csv"))
+    comp_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "compile_status.csv"))
+    test_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "test_status.csv"))
+    check_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "phase2_checklist.csv"))
+    metric_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "metrics.csv"))
+    strace_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "syscall_traces.csv"))
+    dist_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "distance_matrix.csv"))
+    yara_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "yara_detection.csv"))
+    eval_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "consolidated_evaluation.csv"))
+    has_summary = os.path.exists(os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md"))
+
+    k_active = bool(pending_kaggle and pending_kaggle.get("status") in ("awaiting_pull", "running", "partial"))
+    k_mode = (pending_kaggle or {}).get("mode", "source_gen")
+
+    # Stage 1a
+    if k_active and k_mode != "binary_llm":
+        st1a, det1a = "awaiting_pull", f"Kaggle chờ kéo ({pending_kaggle.get('status')}, sig={pending_kaggle.get('run_signature', '-')})"
+    elif pending_local_1a:
+        tot_1a = int(pending_local_1a.get("total_tasks", 0) or 0)
+        st1a, det1a = "interrupted", f"Commercial API dở dang ({n_var}/{tot_1a or '?'} .c)"
+    elif n_var > 0:
+        st1a, det1a = "done", f"{n_var} .c variants"
+    else:
+        st1a, det1a = "not_run", "Chưa có .c variants"
+
+    # Stage 1b
+    if k_active and k_mode == "binary_llm":
+        st1b, det1b = "awaiting_pull", f"Kaggle 1b chờ kéo ({pending_kaggle.get('status')}, sig={pending_kaggle.get('run_signature', '-')})"
+    elif pending_local_1b:
+        done_cnt = len(binllm_rows)
+        tot_1b = int(pending_local_1b.get("total_tasks", 0) or 0)
+        st1b, det1b = "interrupted", f"Local/API dở dang ({done_cnt}/{tot_1b or '?'} candidates)"
+    elif binllm_rows:
+        ok_bl = sum(1 for r in binllm_rows if r.get("success"))
+        st1b, det1b = "done", f"{ok_bl}/{len(binllm_rows)} patched"
+    elif n_binllm_bin > 0:
+        st1b, det1b = "done", f"{n_binllm_bin} binaries"
+    else:
+        st1b, det1b = "not_run", "Chưa chạy"
+
+    # Stage 1c
+    if trad_rows:
+        tr_ok = sum(1 for r in trad_rows if r.get("status") == "ok")
+        st1c = "done" if tr_ok == len(trad_rows) else "partial"
+        det1c = f"{tr_ok}/{len(trad_rows)} ok"
+    else:
+        st1c, det1c = "not_run", "Chưa chạy"
+
+    # Stage 2 (check stale / partial too)
+    retained_cnt = sum(1 for r in check_rows if str(r.get("c5_gate", "")).startswith("RETAIN")) if check_rows else 0
+    if check_rows:
+        checked_samples = {r.get("sample", "") for r in check_rows}
+        has_unvalidated_vars = any(os.path.basename(v)[:-2] not in checked_samples for v in var_files)
+        has_unvalidated_bins = any(
+            ("__ORIGINAL" not in b) and (b not in checked_samples) and (b[:-4] not in checked_samples)
+            for b in bin_names
+        )
+        if has_unvalidated_vars or has_unvalidated_bins:
+            st2, det2 = "partial", f"Có artifact mới chưa qua checklist ({len(check_rows)} đã check)"
+        else:
+            st2, det2 = "done", f"{retained_cnt}/{len(check_rows)} RETAIN"
+    elif test_rows or comp_rows:
+        st2, det2 = "partial", f"Dở dang (compile={len(comp_rows)}, test={len(test_rows)}, chưa xong checklist)"
+    elif n_var > 0 or n_bin > 0:
+        st2, det2 = "pending", f"Chưa validate ({n_var} .c, {n_bin} bins)"
+    else:
+        st2, det2 = "not_run", "Chờ Stage 1"
+
+    # Stage 3 (check Radare2 vs strace partial state)
+    if metric_rows and strace_rows:
+        if retained_cnt > 0 and len(metric_rows) < retained_cnt:
+            st3, det3 = "partial", f"Thiếu binary mới (r2={len(metric_rows)}/{retained_cnt})"
+        else:
+            st3, det3 = "done", f"r2={len(metric_rows)}, strace={len(strace_rows)}"
+    elif metric_rows and not strace_rows:
+        st3, det3 = "partial", f"Đã xong Radare2 ({len(metric_rows)}), bị ngắt trước/trong strace"
+    elif strace_rows and not metric_rows:
+        st3, det3 = "partial", f"Chỉ có strace ({len(strace_rows)}), thiếu Radare2"
+    elif st2 == "done" and retained_cnt > 0:
+        st3, det3 = "pending", f"Chờ analyze ({retained_cnt} retained bins)"
+    else:
+        st3, det3 = "not_run", "Chờ Stage 2"
+
+    # Stage 4
+    if has_summary and eval_rows:
+        st4, det4 = "done", f"FINAL_SUMMARY.md ({len(eval_rows)} rows)"
+    elif dist_rows or yara_rows or eval_rows or has_summary:
+        st4, det4 = "partial", "Dở dang một phần report/CSV"
+    elif st3 == "done":
+        st4, det4 = "pending", "Chờ evaluate & báo cáo"
+    else:
+        st4, det4 = "not_run", "Chờ Stage 3"
+
+    stages = [
+        {"key": "1a", "label": "Phase 1a · generate (LLM Src)", "status": st1a, "detail": det1a},
+        {"key": "1b", "label": "Phase 1b · bin-llm (ASM Patch)", "status": st1b, "detail": det1b},
+        {"key": "1c", "label": "Phase 1c · baselines (Trad.)", "status": st1c, "detail": det1c},
+        {"key": "2", "label": "Phase 2  · validate (Gate)", "status": st2, "detail": det2},
+        {"key": "3", "label": "Phase 3  · analyze (R2+strace)", "status": st3, "detail": det3},
+        {"key": "4", "label": "Phase 4  · evaluate (Report)", "status": st4, "detail": det4},
+    ]
+
+    # Decide exact resume target
+    if k_active and k_mode == "binary_llm":
+        resume_target = "kaggle_1b"
+        resume_reason = f"Đang có job Phase 1b trên Kaggle chờ kiểm tra/kéo về (sig={pending_kaggle.get('run_signature', '-')})."
+    elif k_active:
+        resume_target = "kaggle_1a"
+        resume_reason = f"Đang có job Phase 1a trên Kaggle chờ kiểm tra/kéo về (sig={pending_kaggle.get('run_signature', '-')})."
+    elif pending_local_1a:
+        resume_target = "local_1a"
+        resume_reason = f"Phase 1a (Commercial API) bị ngắt giữa chừng ({det1a})."
+    elif pending_local_1b:
+        resume_target = "local_1b"
+        resume_reason = f"Phase 1b (Local/API) bị ngắt giữa chừng ({det1b})."
+    elif st2 in ("partial", "pending"):
+        resume_target = "stage_2"
+        resume_reason = f"Đã có dữ liệu Phase 1 nhưng Stage 2 (validate) chưa xong: {det2}."
+    elif st3 == "partial" and metric_rows and not strace_rows:
+        resume_target = "stage_3_strace"
+        resume_reason = "Stage 3 đã chạy xong Radare2 (metrics.csv) nhưng bị ngắt trước/trong bước strace."
+    elif st3 in ("partial", "pending"):
+        resume_target = "stage_3"
+        resume_reason = f"Stage 2 đã xong nhưng Stage 3 (analyze) chưa hoàn tất: {det3}."
+    elif st4 in ("partial", "pending"):
+        resume_target = "stage_4"
+        resume_reason = f"Stage 3 đã xong nhưng Stage 4 (evaluate) chưa hoàn tất: {det4}."
+    elif st4 == "done":
+        resume_target = "complete"
+        resume_reason = "Toàn bộ các giai đoạn đã có kết quả tới Phase 4 (evaluate)."
+    else:
+        resume_target = "fresh"
+        resume_reason = "Chưa có dữ liệu local nào; có thể kiểm tra Kaggle Checkpoint hoặc bắt đầu từ Phase 1."
+
+    return {
+        "stages": stages,
+        "resume_target": resume_target,
+        "resume_reason": resume_reason,
+        "pending_kaggle": pending_kaggle,
+        "pending_local_1a": pending_local_1a,
+        "pending_local_1b": pending_local_1b,
+        "pipeline_state": pipe_state,
+        "n_var": n_var,
+        "n_bin": n_bin,
+    }
+
+
+def cmd_resume(allow_pipeline_continue: bool = True) -> bool:
+    """Inspect full pipeline progress (1a/1b/1c -> 2 -> 3 -> 4) & Kaggle checkpoints, then resume from exact interrupted stage."""
+    render_header()
+    cfg = load_config()
+    diag = _inspect_pipeline_progress()
+    target = diag["resume_target"]
+    pending = diag["pending_kaggle"]
+    pending_1a = diag["pending_local_1a"]
+    pending_1b = diag["pending_local_1b"]
+
+    # Render Pipeline Progress & Interruption Diagnostic Table
+    st_badges = {
+        "done": "[bold green]✔ DONE[/]",
+        "awaiting_pull": "[bold yellow]☁ AWAITING PULL[/]",
+        "interrupted": "[bold red]⏸ INTERRUPTED[/]",
+        "partial": "[bold yellow]◐ PARTIAL[/]",
+        "pending": "[cyan]➔ NEXT / PENDING[/]",
+        "not_run": "[dim]○ NOT RUN[/]",
+    }
+    p_tbl = Table(box=box.ROUNDED, title="[bold cyan]Kiểm Tra Tiến Độ & Điểm Ngắt Pipeline (Stage-Aware Resume)[/]")
+    p_tbl.add_column("Giai đoạn", style="bold white", width=32)
+    p_tbl.add_column("Trạng thái", justify="center", width=18)
+    p_tbl.add_column("Chi tiết hiện có", style="cyan")
+    for s in diag["stages"]:
+        p_tbl.add_row(s["label"], st_badges.get(s["status"], s["status"]), s["detail"])
+    console.print(p_tbl)
+
+    console.print(Panel(
+        f"[bold yellow]Điểm tiếp tục được phát hiện:[/] [bold green]{target}[/]\n"
+        f"[white]{diag['resume_reason']}[/]",
+        title="[bold green]Chẩn Đoán Resume[/]",
+        box=box.ROUNDED,
+        border_style="green",
+    ))
+
+    def _run_from_stage(start_stage: int, strace_only: bool = False):
+        if start_stage <= 2:
+            cmd_validate(auto_confirm=True)
+        if start_stage <= 3:
+            cmd_analyze(auto_confirm=True, strace_only=(strace_only and start_stage == 3))
+        if start_stage <= 4:
+            cmd_evaluate(auto_confirm=True)
+        cmd_status()
+
+    # Case 1: Active Kaggle Job (Phase 1a or Phase 1b)
+    if target in ("kaggle_1a", "kaggle_1b"):
+        exp_mode = "binary_llm" if target == "kaggle_1b" else "source_gen"
+        console.print(Panel(
+            f"[bold cyan]Phiên Kaggle Đang Chờ Tiếp Tục ({'Phase 1b Binary-LLM' if exp_mode == 'binary_llm' else 'Phase 1a Source-Gen'}):[/]\n"
+            f"  • Trạng thái   : [yellow]{pending.get('status', 'awaiting_pull')}[/]\n"
+            f"  • Model        : [bold yellow]{pending.get('model', cfg.get('model'))}[/]\n"
+            f"  • Signature    : [magenta]{pending.get('run_signature') or 'N/A'}[/]\n"
+            f"  • Targets      : [cyan]{', '.join(pending.get('targets', []))}[/]\n"
+            f"  • Luồng gốc    : [green]{pending.get('pipeline_mode', 'generate')}[/] | Đẩy lúc: [dim]{pending.get('pushed_at', '-')}[/]",
+            title="[bold green]Resume Kaggle Workflow[/]",
+            box=box.ROUNDED,
+            border_style="green",
+        ))
+        pulled_ok = _choose_and_pull_checkpoint(cfg, pending)
+        n_art = _has_pulled_artifacts_for_mode(exp_mode)
+
+        if pulled_ok and n_art > 0:
+            console.print(f"\n[bold green]✔ Đã sẵn sàng {n_art} artifact cho {'Phase 1b' if exp_mode == 'binary_llm' else 'Phase 1a'}![/]")
+            is_complete = _is_pending_run_complete(pending)
+            if is_complete:
+                clear_pending_job()
+                update_pipeline_state("1b" if exp_mode == "binary_llm" else "1a", "done")
+            elif pending:
+                pending["status"] = "partial"
+                save_pending_job(pending)
+
+            if not allow_pipeline_continue:
+                return True
+
+            is_run_all = bool(pending and pending.get("pipeline_mode") == "run_all")
+            try:
+                run_next = Confirm.ask(
+                    "Tiếp tục chạy các bước còn lại (Stage 2 validate ➔ Stage 3 analyze ➔ Stage 4 evaluate) ngay bây giờ?",
+                    default=is_run_all or True,
+                )
+            except (KeyboardInterrupt, EOFError):
+                console.print("\n[yellow]Đã dừng trước khi chạy Stage 2.[/]")
+                return True
+
+            if run_next:
+                _run_from_stage(2)
+            else:
+                console.print("[dim]Bạn có thể chạy Stage 2-4 sau bằng lệnh 'resume' (r) hoặc '4' -> '5' -> '6'.[/]")
+            return True
+        else:
+            console.print("[yellow]Chưa kéo được artifact mới từ Kaggle. Trạng thái resume vẫn được giữ nguyên.[/]")
+            return False
+
+    # Case 2: Interrupted Commercial API Phase 1a or Local/API Phase 1b
+    if target == "local_1a":
+        if Confirm.ask(
+            f"Tiếp tục gọi Commercial API cho phần Phase 1a còn thiếu ([cyan]{', '.join(pending_1a.get('targets', []))}[/])?",
+            default=True,
+        ):
+            ok_1a = cmd_generate(
+                from_run_all=(pending_1a.get("pipeline_mode") == "run_all"),
+                resume_pending=pending_1a,
+            )
+            if ok_1a and allow_pipeline_continue and Confirm.ask(
+                "Chạy tiếp Stage 2 (validate) ➔ Stage 3 (analyze) ➔ Stage 4 (evaluate)?",
+                default=(pending_1a.get("pipeline_mode") == "run_all") or True,
+            ):
+                _run_from_stage(2)
+            return bool(ok_1a)
+        return False
+
+    if target == "local_1b":
+        if Confirm.ask(
+            f"Tiếp tục chạy nốt Phase 1b (Local/API) cho targets [cyan]{', '.join(pending_1b.get('targets', []))}[/]?",
+            default=True,
+        ):
+            ok_1b = cmd_binary_llm(auto_confirm=True, resume_pending=pending_1b)
+            if ok_1b and allow_pipeline_continue and Confirm.ask(
+                "Chạy tiếp Stage 2 (validate) ➔ Stage 3 (analyze) ➔ Stage 4 (evaluate)?",
+                default=True,
+            ):
+                _run_from_stage(2)
+            return bool(ok_1b)
+        return False
+
+    # Case 3: Interrupted at Stage 2, Stage 3 (or strace-only), or Stage 4
+    if target == "stage_2":
+        if Confirm.ask("Chạy tiếp từ [bold cyan]Stage 2 (validate) ➔ Stage 3 (analyze) ➔ Stage 4 (evaluate)[/]?", default=True):
+            _run_from_stage(2)
+            return True
+        return False
+
+    if target == "stage_3_strace":
+        choice = Prompt.ask(
+            "Stage 3 đã có Radare2 (metrics.csv). Chọn cách nối tiếp",
+            choices=["strace", "full", "skip"],
+            default="strace",
+        )
+        if choice == "skip":
+            return False
+        _run_from_stage(3, strace_only=(choice == "strace"))
+        return True
+
+    if target == "stage_3":
+        if Confirm.ask("Chạy tiếp từ [bold cyan]Stage 3 (analyze) ➔ Stage 4 (evaluate)[/]?", default=True):
+            _run_from_stage(3)
+            return True
+        return False
+
+    if target == "stage_4":
+        if Confirm.ask("Chạy tiếp [bold cyan]Stage 4 (evaluate & báo cáo)[/]?", default=True):
+            _run_from_stage(4)
+            return True
+        return False
+
+    # Case 4: Complete or Fresh — still allow checking Kaggle checkpoints manually
+    if target == "complete":
+        console.print("[bold green]✔ Pipeline hiện tại đã hoàn tất tới Stage 4.[/]")
+        if Confirm.ask("Bạn vẫn muốn kiểm tra / kéo bản mới từ Kaggle Kernel & Checkpoint Dataset không?", default=False):
+            pulled_ok = _choose_and_pull_checkpoint(cfg, pending)
+            if pulled_ok and allow_pipeline_continue and Confirm.ask("Chạy lại Stage 2 ➔ Stage 3 ➔ Stage 4 cho bản vừa kéo?", default=True):
+                _run_from_stage(2)
+            return bool(pulled_ok)
+        return True
+
+    # target == "fresh"
+    if Confirm.ask("Chưa có artifact cục bộ. Quét Kaggle Kernel & Checkpoint Dataset để kéo bản đã chạy về không?", default=True):
+        pulled_ok = _choose_and_pull_checkpoint(cfg, pending)
+        if pulled_ok and allow_pipeline_continue:
+            if Confirm.ask("Tiếp tục chạy Stage 2 (validate) ➔ Stage 3 (analyze) ➔ Stage 4 (evaluate)?", default=True):
+                _run_from_stage(2)
+        return bool(pulled_ok)
+    return False
 
 
 def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core"):
@@ -1132,6 +2240,7 @@ def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core"):
     if not auto_confirm and not Confirm.ask("Generate traditional baselines now?", default=True):
         return
 
+    update_pipeline_state("1c", "in_progress")
     with console.status("[bold green]Building non-LLM traditional baselines...", spinner="dots"):
         recs = generate_traditional_baselines(
             source_dir=SOURCE_DIR,
@@ -1144,119 +2253,11 @@ def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core"):
         )
 
     ok_cnt = sum(1 for r in recs if r["status"] == "ok")
+    update_pipeline_state("1c", "done")
     console.print(f"\n[bold green]✔ Traditional baselines complete:[/] [cyan]{ok_cnt}/{len(recs)}[/] binaries built in [cyan]{BINARIES_DIR}/[/]\n")
 
 
-def cmd_binary_llm(auto_confirm: bool = False, target_mode: str = "paper_core"):
-    """Exploratory Binary-Level LLM Mutation (objdump -> LLM -> Keystone/rasm2 + per-patch rollback)."""
-    render_header()
-    from src.stage1_generator.binary_llm_mutator import run_binary_llm_campaign, _find_keystone_python
-    from src.stage2_validator.compiler import compile_all
-
-    cfg = load_config()
-    engine = cfg.get("engine", "kaggle_gpu")
-    model = cfg.get("model", "qwen2.5-coder:7b")
-
-    # Pre-check binary disassembly & assembly tools
-    has_objdump = bool(shutil.which("objdump"))
-    has_asm = bool(_find_keystone_python() or shutil.which("rasm2"))
-    if not has_objdump or not has_asm:
-        console.print(Panel(
-            f"[bold red]✘ Thiếu công cụ cho Phase 1b (bin-llm):[/]\n"
-            f"  • objdump : {'[green]OK[/]' if has_objdump else '[red]Missing (binutils)[/]'}\n"
-            f"  • Keystone / rasm2 : {'[green]OK[/]' if has_asm else '[red]Missing (pip install keystone-engine hoặc cài radare2/rasm2 trong WSL)[/]'}",
-            box=box.ROUNDED, border_style="red"
-        ))
-        return
-
-    benchmarks = _get_benchmark_sources()
-    if not benchmarks:
-        console.print(f"[bold red]✘ No standalone C benchmark files found in {SOURCE_DIR}![/]")
-        return
-
-    if auto_confirm:
-        if target_mode == "all":
-            targets = [bm["stem"] for bm in benchmarks]
-        else:
-            targets = [bm["stem"] for bm in benchmarks if bm["is_core"]] or [bm["stem"] for bm in benchmarks]
-    else:
-        console.print("[bold cyan]Phase 1b: Binary-Level LLM Mutation (Paper Section 5.3)[/]\n")
-        picked = _prompt_benchmark_selection(
-            table_title="Available Targets for Binary-Level LLM (Input từ source/ & binaries/)",
-            default_choice="paper_core",
-            show_orig_col=True,
-        )
-        if not picked:
-            return
-        targets = [bm["stem"] for bm in picked]
-
-    ollama_url = cfg.get("ollama_url", "http://localhost:11434")
-    llm_note = ""
-    if engine == "kaggle_gpu":
-        import requests as _req
-        try:
-            _req.get(f"{ollama_url}/api/tags", timeout=2)
-            llm_note = f"[green]Ollama reachable ({ollama_url})[/]"
-        except Exception:
-            llm_note = f"[yellow]Ollama unreachable tại {ollama_url} (Phase 1b gọi Ollama trực tiếp hoặc Commercial API)[/]"
-            if not auto_confirm:
-                console.print(f"[yellow]⚠ Không kết nối được Ollama tại {ollama_url}.[/]")
-                new_url = Prompt.ask("Nhập Ollama URL khác (hoặc Enter giữ nguyên, 'back' để hủy)", default=ollama_url).strip()
-                if new_url.lower() in ["back", "b"]:
-                    return
-                if new_url != ollama_url:
-                    ollama_url = new_url
-                    cfg["ollama_url"] = ollama_url
-                    save_config(cfg)
-    elif engine == "commercial_api" and not cfg.get("api_key"):
-        console.print(f"[bold red]✘ {cfg.get('api_provider', '').upper()} API Key is missing![/]")
-        if auto_confirm:
-            return
-        key_in = Prompt.ask(f"Enter {cfg.get('api_provider', '').upper()} API Key ([dim]'back' to cancel[/])", password=True)
-        if key_in.lower() in ["back", "b"]:
-            return
-        cfg["api_key"] = key_in.strip()
-        save_config(cfg)
-
-    binllm_n = 3
-    if not auto_confirm:
-        b_in = Prompt.ask("Số ứng viên Binary-LLM mỗi benchmark (Paper §5.3 dùng 3)", default="3").strip()
-        if b_in.isdigit() and 1 <= int(b_in) <= 5:
-            binllm_n = int(b_in)
-
-    console.print(Panel(
-        f"[bold cyan]Phase 1b: Binary-Level LLM Mutation (Paper Section 5.3)[/]\n"
-        f"Pipeline: [white]ELF -O2 -> objdump -> LLM function patches -> Keystone/rasm2 -> Test + Rollback[/]\n"
-        f"Engine: [yellow]{engine}[/] | Model: [bold yellow]{model}[/]"
-        + (f"\nLLM Endpoint: {llm_note}" if llm_note else "") + "\n"
-        f"Targets ([cyan]{len(targets)}[/]): [cyan]{', '.join(targets)}[/] ([yellow]{binllm_n} candidates/file[/], rollback if 0 patches)",
-        box=box.ROUNDED
-    ))
-
-    if not auto_confirm and not Confirm.ask("Run exploratory binary-level LLM mutation now?", default=True):
-        return
-
-    # Ensure ORIGINAL binaries exist
-    missing = [
-        t for t in targets
-        if not os.path.exists(os.path.join(BINARIES_DIR, f"{t}__ORIGINAL"))
-        and not os.path.exists(os.path.join(BINARIES_DIR, f"{t}__ORIGINAL.exe"))
-    ]
-    if missing:
-        with console.status("[bold green]Compiling ORIGINAL binaries first...", spinner="dots"):
-            compile_all(SOURCE_DIR, VARIANTS_DIR, BINARIES_DIR, RESULTS_DIR)
-
-    with console.status("[bold green]Running binary-level LLM disassembly/patching/verification...", spinner="dots"):
-        stats = run_binary_llm_campaign(
-            binaries_dir=BINARIES_DIR,
-            tests_dir=TESTS_DIR,
-            results_dir=RESULTS_DIR,
-            cfg=cfg,
-            targets=targets,
-            variants_per_target=binllm_n,
-            ollama_url=ollama_url,
-        )
-
+def _print_binllm_audit_table(stats: list):
     tbl = Table(box=box.ROUNDED, title="[bold cyan]Binary-Level LLM Patch Audit[/]")
     tbl.add_column("Binary", style="cyan")
     tbl.add_column("Proposed", justify="right")
@@ -1277,6 +2278,254 @@ def cmd_binary_llm(auto_confirm: bool = False, target_mode: str = "paper_core"):
             st_str,
         )
     console.print(tbl)
+
+
+def cmd_binary_llm(auto_confirm: bool = False, target_mode: str = "paper_core", resume_pending: Optional[dict] = None) -> bool:
+    """Exploratory Binary-Level LLM Mutation via Kaggle GPU T4 or Local/API (objdump -> LLM -> Keystone/rasm2 + rollback)."""
+    render_header()
+    from src.stage1_generator.binary_llm_mutator import run_binary_llm_campaign, _find_keystone_python
+    from src.stage2_validator.compiler import compile_all
+
+    cfg = load_config()
+    engine = cfg.get("engine", "kaggle_gpu")
+    model = cfg.get("model", "qwen2.5-coder:7b")
+
+    if not resume_pending:
+        existing_k = load_pending_job()
+        if existing_k and existing_k.get("mode") == "binary_llm" and existing_k.get("status") in ("awaiting_pull", "running", "partial"):
+            console.print(Panel(
+                f"[bold yellow]Đang có phiên Phase 1b (Kaggle) chưa hoàn tất/chưa kéo đủ:[/] "
+                f"model=[cyan]{existing_k.get('model')}[/], sig=[magenta]{existing_k.get('run_signature') or 'N/A'}[/]",
+                box=box.ROUNDED,
+                border_style="yellow",
+            ))
+            if not auto_confirm and Confirm.ask("Bạn có muốn [bold green]resume[/] phiên Phase 1b Kaggle cũ này không?", default=True):
+                return cmd_resume()
+
+    has_objdump = bool(shutil.which("objdump"))
+    has_asm = bool(_find_keystone_python() or shutil.which("rasm2"))
+    local_tools_ok = has_objdump and has_asm
+
+    # Decide execution backend: Kaggle GPU vs Local/API
+    exec_backend = "local"
+    if resume_pending:
+        exec_backend = "local"
+    elif engine == "kaggle_gpu":
+        if auto_confirm:
+            exec_backend = "local" if local_tools_ok else "kaggle"
+        else:
+            default_be = "kaggle" if not local_tools_ok else "kaggle"
+            be_tbl = Table(box=box.ROUNDED, title="[bold cyan]Chọn Môi Trường Thực Thi Phase 1b (Binary-LLM)[/]")
+            be_tbl.add_column("Lựa chọn", style="bold yellow", width=10)
+            be_tbl.add_column("Môi trường", style="bold white", width=26)
+            be_tbl.add_column("Chi tiết & Công cụ", style="cyan")
+            be_tbl.add_row(
+                "1 / kaggle",
+                "Kaggle GPU T4 (Cloud)",
+                "Cài binutils/gcc/keystone trên Kaggle, dùng Ollama GPU + Checkpoint/Resume",
+            )
+            be_tbl.add_row(
+                "2 / local",
+                "Local / Tunnel Ollama",
+                f"objdump={'OK' if has_objdump else 'Missing'} | Keystone/rasm2={'OK' if has_asm else 'Missing'} (có incremental checkpoint)",
+            )
+            console.print(be_tbl)
+            be_in = Prompt.ask("Chọn backend Phase 1b ([dim]1=kaggle, 2=local, 0=hủy[/])", default=default_be).strip().lower()
+            if be_in in ["0", "back", "b", "cancel"]:
+                return False
+            exec_backend = "local" if be_in in ["2", "local", "l"] else "kaggle"
+
+    if exec_backend == "local" and not local_tools_ok:
+        console.print(Panel(
+            f"[bold red]✘ Thiếu công cụ Local cho Phase 1b (bin-llm):[/]\n"
+            f"  • objdump : {'[green]OK[/]' if has_objdump else '[red]Missing (binutils)[/]'}\n"
+            f"  • Keystone / rasm2 : {'[green]OK[/]' if has_asm else '[red]Missing (pip install keystone-engine hoặc cài radare2/rasm2 trong WSL)[/]'}\n"
+            f"[dim]Mẹo: Nếu đang chạy trên Windows hoặc thiếu toolchain, hãy chọn backend [bold yellow]kaggle[/] để chạy trực tiếp trên Kaggle Linux GPU![/]",
+            box=box.ROUNDED, border_style="red"
+        ))
+        return False
+
+    benchmarks = _get_benchmark_sources()
+    if not benchmarks:
+        console.print(f"[bold red]✘ No standalone C benchmark files found in {SOURCE_DIR}![/]")
+        return False
+
+    if resume_pending:
+        targets = list(resume_pending.get("targets", []))
+        binllm_n = int(resume_pending.get("variants_per_target", 3) or 3)
+        ollama_url = resume_pending.get("ollama_url", cfg.get("ollama_url", "http://localhost:11434"))
+    elif auto_confirm:
+        if target_mode == "all":
+            targets = [bm["stem"] for bm in benchmarks]
+        else:
+            targets = [bm["stem"] for bm in benchmarks if bm["is_core"]] or [bm["stem"] for bm in benchmarks]
+        binllm_n = 3
+        ollama_url = cfg.get("ollama_url", "http://localhost:11434")
+    else:
+        console.print("[bold cyan]Phase 1b: Binary-Level LLM Mutation (Paper Section 5.3)[/]\n")
+        picked = _prompt_benchmark_selection(
+            table_title="Available Targets for Binary-Level LLM (Input từ source/ & binaries/)",
+            default_choice="paper_core",
+            show_orig_col=True,
+        )
+        if not picked:
+            return False
+        targets = [bm["stem"] for bm in picked]
+        binllm_n = 3
+        b_in = Prompt.ask("Số ứng viên Binary-LLM mỗi benchmark (Paper §5.3 dùng 3)", default="3").strip()
+        if b_in.isdigit() and 1 <= int(b_in) <= 5:
+            binllm_n = int(b_in)
+        ollama_url = cfg.get("ollama_url", "http://localhost:11434")
+
+    if exec_backend == "kaggle":
+        update_pipeline_state("1b", "in_progress", flow="binary_llm")
+        latest_sources = {}
+        for f in sorted(glob.glob(os.path.join(SOURCE_DIR, "*.c"))):
+            with open(f, "r", encoding="utf-8") as sf:
+                latest_sources[os.path.basename(f)] = sf.read()
+        latest_prompts = _collect_prompts_payload()
+        latest_tests, latest_modules = _collect_binllm_kaggle_payload()
+        target_files = [f"{t}.c" if not t.endswith(".c") else t for t in targets]
+        total_1b = len(target_files) * binllm_n
+
+        payload_data = {
+            "sources": latest_sources,
+            "prompts": latest_prompts,
+            "tests": latest_tests,
+            "modules": latest_modules,
+        }
+        job_data = {
+            "mode": "binary_llm",
+            "targets": target_files,
+            "variants_per_target": binllm_n,
+            "max_functions": 8,
+            "model": model,
+        }
+        summary_lines = (
+            f"[bold cyan]Mode:[/] [magenta]binary_llm[/] (ELF -O2 ➔ objdump ➔ LLM patches ➔ Keystone ➔ Test + Rollback)\n"
+            f"[bold cyan]Targets ([yellow]{len(target_files)}[/]):[/] [cyan]{', '.join(target_files)}[/]\n"
+            f"[bold cyan]Candidates/target:[/] [yellow]{binllm_n}[/] (tổng [bold green]{total_1b} binary runs[/])"
+        )
+        ok = _dispatch_kaggle_notebook_job(
+            cfg=cfg,
+            job_mode="binary_llm",
+            payload_data=payload_data,
+            job_data=job_data,
+            total_tasks=total_1b,
+            panel_title="[bold green]Phase 1b: Binary-Level LLM Mutation (Kaggle GPU)[/]",
+            summary_body=summary_lines,
+            pipeline_mode="binary_llm",
+            commit_label=", ".join(target_files),
+        )
+        if ok:
+            update_pipeline_state("1b", "done")
+            rows = _read_jsonl_rows(os.path.join(RESULTS_DIR, "binary_llm_patches.jsonl"))
+            if rows:
+                _print_binllm_audit_table(rows)
+        else:
+            update_pipeline_state("1b", "awaiting_pull")
+        return ok
+
+    # Local Ollama / Commercial API Path
+    llm_note = ""
+    if engine == "kaggle_gpu" and not resume_pending:
+        import requests as _req
+        try:
+            _req.get(f"{ollama_url}/api/tags", timeout=2)
+            llm_note = f"[green]Ollama reachable ({ollama_url})[/]"
+        except Exception:
+            llm_note = f"[yellow]Ollama unreachable tại {ollama_url}[/]"
+            if not auto_confirm:
+                console.print(f"[yellow]⚠ Không kết nối được Ollama tại {ollama_url}.[/]")
+                new_url = Prompt.ask("Nhập Ollama URL khác (hoặc Enter giữ nguyên, 'back' để hủy)", default=ollama_url).strip()
+                if new_url.lower() in ["back", "b"]:
+                    return False
+                if new_url != ollama_url:
+                    ollama_url = new_url
+                    cfg["ollama_url"] = ollama_url
+                    save_config(cfg)
+    elif engine == "commercial_api" and not cfg.get("api_key"):
+        console.print(f"[bold red]✘ {cfg.get('api_provider', '').upper()} API Key is missing![/]")
+        if auto_confirm:
+            return False
+        key_in = Prompt.ask(f"Enter {cfg.get('api_provider', '').upper()} API Key ([dim]'back' to cancel[/])", password=True)
+        if key_in.lower() in ["back", "b"]:
+            return False
+        cfg["api_key"] = key_in.strip()
+        save_config(cfg)
+
+    console.print(Panel(
+        f"[bold cyan]Phase 1b: Binary-Level LLM Mutation (Local/API + Incremental Checkpoint)[/]\n"
+        f"Pipeline: [white]ELF -O2 -> objdump -> LLM function patches -> Keystone/rasm2 -> Test + Rollback[/]\n"
+        f"Engine: [yellow]{engine}[/] | Model: [bold yellow]{model}[/]"
+        + (f"\nLLM Endpoint: {llm_note}" if llm_note else "") + "\n"
+        f"Targets ([cyan]{len(targets)}[/]): [cyan]{', '.join(targets)}[/] ([yellow]{binllm_n} candidates/file[/], rollback if 0 patches)",
+        box=box.ROUNDED
+    ))
+
+    if not auto_confirm and not Confirm.ask("Run exploratory binary-level LLM mutation now?", default=True):
+        return False
+
+    # Ensure ORIGINAL binaries exist
+    missing = [
+        t for t in targets
+        if not os.path.exists(os.path.join(BINARIES_DIR, f"{t}__ORIGINAL"))
+        and not os.path.exists(os.path.join(BINARIES_DIR, f"{t}__ORIGINAL.exe"))
+    ]
+    if missing:
+        with console.status("[bold green]Compiling ORIGINAL binaries first...", spinner="dots"):
+            compile_all(SOURCE_DIR, VARIANTS_DIR, BINARIES_DIR, RESULTS_DIR)
+
+    pending_1b = {
+        "status": "in_progress",
+        "targets": targets,
+        "variants_per_target": binllm_n,
+        "total_tasks": len(targets) * binllm_n,
+        "model": model,
+        "engine": engine,
+        "ollama_url": ollama_url,
+        "started_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    save_local_binllm_pending(pending_1b)
+    update_pipeline_state("1b", "in_progress")
+
+    try:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[bold cyan]{task.description}"),
+            BarColumn(),
+            TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+            console=console,
+        ) as prog:
+            p_task = prog.add_task("[bold green]Binary-LLM Patching...", total=len(targets) * binllm_n)
+
+            def _on_binllm_item(idx, total, st, skipped=False):
+                tag = "SKIP (ckpt)" if skipped else ("PASS" if st.get("success") else "0 PATCH")
+                prog.update(p_task, completed=idx, description=f"[bold green]Binary-LLM:[/] {st.get('binary', '')} [{tag}]")
+
+            stats = run_binary_llm_campaign(
+                binaries_dir=BINARIES_DIR,
+                tests_dir=TESTS_DIR,
+                results_dir=RESULTS_DIR,
+                cfg=cfg,
+                targets=targets,
+                variants_per_target=binllm_n,
+                ollama_url=ollama_url,
+                resume_existing=True,
+                on_item=_on_binllm_item,
+            )
+    except (KeyboardInterrupt, EOFError):
+        pending_1b["status"] = "interrupted"
+        save_local_binllm_pending(pending_1b)
+        update_pipeline_state("1b", "interrupted")
+        console.print("\n[yellow]Đã tạm dừng Phase 1b (Ctrl+C). Tiến độ đã lưu vào binary_llm_patches.jsonl — gõ 'resume' (r) để chạy tiếp các ứng viên còn lại![/]")
+        return False
+
+    clear_local_binllm_pending()
+    update_pipeline_state("1b", "done")
+    _print_binllm_audit_table(stats)
+    _sync_github_repo(reason=f"phase 1b binary-llm ({', '.join(targets)})")
+    return True
 
 
 def _compact_badge(val: str) -> str:
@@ -1343,6 +2592,7 @@ def cmd_validate(auto_confirm: bool = False):
         console.print("[yellow]Validation cancelled.[/]")
         return
 
+    update_pipeline_state("2", "in_progress")
     with console.status("[bold green]Compiling baseline and variants with GCC -O2...", spinner="dots"):
         comp_records = compile_all(SOURCE_DIR, VARIANTS_DIR, BINARIES_DIR, RESULTS_DIR)
 
@@ -1410,12 +2660,13 @@ def cmd_validate(auto_confirm: bool = False):
         f"[bold green]Checklist Gate:[/] [bold green]{retained_cnt} RETAIN[/] "
         f"([yellow]{noop_cnt} identical-to-base[/]), [bold red]{dropped_cnt} DROP[/]"
     )
+    update_pipeline_state("2", "done")
     console.print(f"[dim]Saved -> {os.path.join(RESULTS_DIR, 'phase2_checklist.csv')}[/]")
     console.print("[dim]Next Step: Run [bold yellow]5 (analyze)[/] to extract Radare2 metrics and strace.[/]\n")
 
 
-def cmd_analyze(auto_confirm: bool = False):
-    """Run Radare2 and strace analysis."""
+def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False):
+    """Run Radare2 and strace analysis (supports strace_only resume when metrics.csv already exists)."""
     render_header()
     from src.stage3_analyzer.metrics_r2 import analyze_all_binaries
     from src.stage3_analyzer.tracer_strace import trace_all_binaries
@@ -1428,8 +2679,9 @@ def cmd_analyze(auto_confirm: bool = False):
 
     bin_pairs = [(os.path.basename(b), b) for b in bins]
     retained_bins, excluded_bins = filter_binaries_by_phase2(bin_pairs, RESULTS_DIR)
+    mode_lbl = "strace-only resume (metrics.csv đã có)" if strace_only else "Radare2 + strace"
     console.print(Panel(
-        f"[bold cyan]Stage 3: Static & Dynamic Metric Extraction[/]\n"
+        f"[bold cyan]Stage 3: Static & Dynamic Metric Extraction ({mode_lbl})[/]\n"
         f"Binaries on disk: [yellow]{len(bins)}[/] | Retained by Phase 2 Gate: [bold green]{len(retained_bins)}[/]"
         + (f" ([red]{len(excluded_bins)} dropped[/])" if excluded_bins else "") + "\n"
         f"Engine 1: [cyan]Radare2[/] (Extracts both paper_m1..m8 & fixed_m1..m8 + magnification)\n"
@@ -1442,10 +2694,15 @@ def cmd_analyze(auto_confirm: bool = False):
         console.print("[yellow]Analysis cancelled.[/]")
         return
 
+    update_pipeline_state("3", "in_progress")
     meta_path = os.path.join(VARIANTS_DIR, "metadata.jsonl")
 
-    with console.status("[bold green]Extracting 8 structural metrics via Radare2...", spinner="dots"):
-        r2_rows = analyze_all_binaries(BINARIES_DIR, RESULTS_DIR, meta_path)
+    if strace_only and os.path.exists(os.path.join(RESULTS_DIR, "metrics.csv")):
+        r2_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "metrics.csv"))
+        console.print(f"[green]✔ Giữ lại {len(r2_rows)} dòng metrics Radare2 hiện có trong results/metrics.csv.[/]")
+    else:
+        with console.status("[bold green]Extracting 8 structural metrics via Radare2...", spinner="dots"):
+            r2_rows = analyze_all_binaries(BINARIES_DIR, RESULTS_DIR, meta_path)
 
     with console.status("[bold green]Collecting 3-gram syscall traces via strace...", spinner="dots"):
         strace_rows = trace_all_binaries(BINARIES_DIR, RESULTS_DIR, tests_dir=TESTS_DIR)
@@ -1504,6 +2761,7 @@ def cmd_analyze(auto_confirm: bool = False):
         console.print("")
         console.print(st_tbl)
 
+    update_pipeline_state("3", "done")
     console.print(f"\n[bold green]✔ Analysis stage finished![/] Saved -> [cyan]{RESULTS_DIR}/metrics.csv[/] & [cyan]{RESULTS_DIR}/syscall_traces.csv[/]")
     console.print("[dim]Next Step: Run [bold yellow]6 (evaluate)[/] to compute divergence, charts & YARA report.[/]\n")
 
@@ -1538,6 +2796,7 @@ def cmd_evaluate(auto_confirm: bool = False):
         console.print("[yellow]Evaluation cancelled.[/]")
         return
 
+    update_pipeline_state("4", "in_progress")
     date_str = datetime.now().strftime("%Y-%m-%d")
     date_res_dir = os.path.join(RESULTS_DIR, date_str)
     os.makedirs(date_res_dir, exist_ok=True)
@@ -1549,6 +2808,7 @@ def cmd_evaluate(auto_confirm: bool = False):
     evaluate_yara(BINARIES_DIR, RESULTS_DIR, date_str=date_str)
     generate_charts(RESULTS_DIR, date_res_dir=date_res_dir)
     merged_df = generate_summary(RESULTS_DIR, summary_md, date_res_dir=date_res_dir)
+    update_pipeline_state("4", "done")
 
     if merged_df is not None and not merged_df.empty:
         tbl = Table(box=box.ROUNDED, title="[bold cyan]Consolidated Empirical Metrics Overview[/]", show_lines=False)
@@ -1592,6 +2852,7 @@ def cmd_evaluate(auto_confirm: bool = False):
     console.print(f"\n[bold green]✔ Final research summary generated successfully![/]")
     console.print(f"[bold yellow]➔ Report Path:[/] [cyan]{summary_md}[/]")
     console.print(f"[bold yellow]➔ Master CSV:[/]  [cyan]{os.path.join(RESULTS_DIR, 'consolidated_evaluation.csv')}[/]\n")
+    _sync_github_repo(reason="stage 4 pipeline evaluation complete")
 
 
 def cmd_report():
@@ -1787,27 +3048,54 @@ def cmd_report():
             agg_evade.add_column("YARA Strict Evade", justify="right", no_wrap=True)
             agg_evade.add_column("YARA OR Evade", justify="right", no_wrap=True)
 
-            for mtype, grp in non_orig.groupby("type"):
+            agg_ctrl = Table(box=box.ROUNDED, padding=(0, 1), title="3c. Phân Tách Kiểm Soát (Method × Model × Prompt)")
+            agg_ctrl.add_column("Method", style="bold cyan", no_wrap=True)
+            agg_ctrl.add_column("Model", style="white", overflow="fold", min_width=10)
+            agg_ctrl.add_column("Prompt", style="magenta", no_wrap=True)
+            agg_ctrl.add_column("N(Pass)", justify="right", no_wrap=True)
+            agg_ctrl.add_column("FixNorm", justify="right", no_wrap=True)
+            agg_ctrl.add_column("No-m1", justify="right", no_wrap=True)
+            agg_ctrl.add_column("Cos/OR-Ev", justify="right", no_wrap=True)
+
+            def _calc_group_stats(grp: pd.DataFrame) -> tuple[str, str, str, str, str, str, str, str, str, str, str, str]:
                 pass_rate = "-"
                 if "test_status" in grp.columns and grp["test_status"].notna().any():
                     vt = grp["test_status"].dropna()
-                    pass_rate = f"{100 * (vt == 'pass').mean():.1f}%"
+                    pass_rate = f"{100 * (vt == 'pass').mean():.0f}%"
                 p_raw = f"{grp['paper_euclid_raw'].mean():.2f}±{grp['paper_euclid_raw'].std(ddof=0):.2f}" if "paper_euclid_raw" in grp.columns and grp["paper_euclid_raw"].notna().any() else "-"
                 m1_d = f"{grp['paper_m1_dominance_pct'].mean():.1f}%" if "paper_m1_dominance_pct" in grp.columns and grp["paper_m1_dominance_pct"].notna().any() else "-"
-                f_norm = f"{grp['fixed_euclid_norm'].mean():.3f}±{grp['fixed_euclid_norm'].std(ddof=0):.3f}" if "fixed_euclid_norm" in grp.columns and grp["fixed_euclid_norm"].notna().any() else "-"
-                no_m1 = f"{grp['fixed_euclid_norm_no_m1'].mean():.3f}±{grp['fixed_euclid_norm_no_m1'].std(ddof=0):.3f}" if "fixed_euclid_norm_no_m1" in grp.columns and grp["fixed_euclid_norm_no_m1"].notna().any() else "-"
+                has_fn = "fixed_euclid_norm" in grp.columns and grp["fixed_euclid_norm"].notna().any()
+                f_norm = f"{grp['fixed_euclid_norm'].mean():.3f}±{grp['fixed_euclid_norm'].std(ddof=0):.3f}" if has_fn else "-"
+                f_mean = f"{grp['fixed_euclid_norm'].mean():.3f}" if has_fn else "-"
+                has_nm1 = "fixed_euclid_norm_no_m1" in grp.columns and grp["fixed_euclid_norm_no_m1"].notna().any()
+                no_m1 = f"{grp['fixed_euclid_norm_no_m1'].mean():.3f}±{grp['fixed_euclid_norm_no_m1'].std(ddof=0):.3f}" if has_nm1 else "-"
+                nm1_mean = f"{grp['fixed_euclid_norm_no_m1'].mean():.3f}" if has_nm1 else "-"
 
                 cos_r = f"{grp['ngram_3_similarity_to_base'].mean():.3f}" if "ngram_3_similarity_to_base" in grp.columns and grp["ngram_3_similarity_to_base"].notna().any() else "-"
                 cos_a = f"{grp['ngram_3_cosine_app_only'].mean():.3f}" if "ngram_3_cosine_app_only" in grp.columns and grp["ngram_3_cosine_app_only"].notna().any() else "-"
                 h_ev = f"{100 * grp['hash_changed_vs_base'].mean():.1f}%" if "hash_changed_vs_base" in grp.columns and grp["hash_changed_vs_base"].notna().any() else "-"
                 ys_ev = f"{100 * (grp['strict_detected'] == False).mean():.1f}%" if "strict_detected" in grp.columns and grp["strict_detected"].notna().any() else "-"
-                yo_ev = f"{100 * (grp['or_critique_detected'] == False).mean():.1f}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
+                yo_ev = f"{100 * (grp['or_critique_detected'] == False).mean():.0f}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
+                return pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, f_mean, nm1_mean
 
+            for mtype, grp in non_orig.groupby("type"):
+                pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, _, _ = _calc_group_stats(grp)
                 agg_struct.add_row(str(mtype), str(len(grp)), pass_rate, p_raw, m1_d, f_norm, no_m1)
                 agg_evade.add_row(str(mtype), cos_r, cos_a, h_ev, ys_ev, yo_ev)
 
+            disagg = non_orig.copy()
+            for col in ("model", "prompt_profile"):
+                disagg[col] = disagg[col].fillna("-").astype(str) if col in disagg.columns else "-"
+            for (mtype, mdl, pprof), grp in disagg.groupby(["type", "model", "prompt_profile"], dropna=False):
+                pass_rate, _, _, _, _, _, cos_a, _, _, yo_ev, f_mean, nm1_mean = _calc_group_stats(grp)
+                agg_ctrl.add_row(
+                    str(mtype), str(mdl), str(pprof),
+                    f"{len(grp)}({pass_rate})", f_mean, nm1_mean, f"{cos_a}/{yo_ev}"
+                )
+
             console.print(agg_struct)
             console.print(agg_evade)
+            console.print(agg_ctrl)
         else:
             console.print("  [yellow]○ Mới chỉ có bản gốc ORIGINAL, chưa có biến thể/baseline nào được đo.[/]")
 
@@ -1859,6 +3147,8 @@ def cmd_report():
             findings.append(f"• [cyan]Hash vs YARA:[/] [bold]{h_pct:.1f}%[/] đổi SHA-256 nhưng YARA vẫn bắt [bold]{s_det:.1f}%[/] (Strict) và [bold]{o_det:.1f}%[/] (OR).")
         else:
             findings.append("• [dim]YARA Detection: Chưa có dữ liệu (chạy '6 evaluate').[/]")
+        if not non_orig.empty:
+            findings.append("• [cyan]Kiểm soát biến nhiễu (Source vs Binary):[/] So sánh gộp bị nhiễu bởi model, prompt, input và giới hạn size tại chỗ (`new_size <= old_size`); xem bảng [bold]3c[/] và mục [bold]3.1 / 3.2[/] trong FINAL_SUMMARY.md.")
 
         console.print(Panel("\n".join(findings), title="[bold cyan]5. Nhận Định Thực Nghiệm Tự Động[/]", box=box.ROUNDED))
     else:
@@ -2299,28 +3589,51 @@ def cmd_clean():
 def cmd_interactive():
     """Launch interactive REPL session (Antigravity / Claude Code style)."""
     render_header()
+    diag = _inspect_pipeline_progress()
+    r_target = diag["resume_target"]
+    pending = diag["pending_kaggle"]
+    if r_target in ("kaggle_1a", "kaggle_1b") and pending:
+        mode_lbl = "Phase 1b Binary-LLM" if r_target == "kaggle_1b" else "Phase 1a Source-Gen"
+        console.print(Panel(
+            f"[bold yellow]Phát hiện phiên Kaggle ({mode_lbl}) chưa hoàn tất/chưa kéo đủ kết quả:[/] "
+            f"model=[cyan]{pending.get('model')}[/], sig=[magenta]{pending.get('run_signature') or 'N/A'}[/]\n"
+            f"Gõ [bold green]resume[/] (hoặc [bold green]r[/]) để kiểm tra checkpoint mới nhất trên Kaggle và tiếp tục luồng!",
+            title="[bold yellow]Pending Kaggle Session Detected[/]",
+            box=box.ROUNDED,
+            border_style="yellow",
+        ))
+    elif r_target not in ("fresh", "complete"):
+        console.print(Panel(
+            f"[bold yellow]Phát hiện pipeline đang dừng giữa chừng ({r_target}):[/] {diag['resume_reason']}\n"
+            f"Gõ [bold green]resume[/] (hoặc [bold green]r[/]) để xem chẩn đoán và chạy nối tiếp từ đúng điểm bị ngắt!",
+            title="[bold yellow]Pipeline Resume Available[/]",
+            box=box.ROUNDED,
+            border_style="yellow",
+        ))
     menu_text = (
         "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG & KIỂM TRA[/]\n"
         "  [bold yellow]1[/] hoặc [bold white]config[/]    : Cấu hình Engine (Kaggle GPU vs API), Model & API Key/Token\n"
         "  [bold yellow]2[/] hoặc [bold white]status[/]    : Xem Dashboard trạng thái toàn bộ pipeline nghiên cứu\n\n"
         "[bold cyan]BƯỚC 2: CHẠY THỰC NGHIỆM THEO THỨ TỰ (GIAI ĐOẠN 1 ➔ 4)[/]\n"
         "  [bold yellow]3a[/] hoặc [bold white]generate[/]   : [Phase 1a] Sinh biến thể mã C bằng LLM (Source-level)\n"
-        "  [bold yellow]3b[/] hoặc [bold white]bin-llm[/]    : [Phase 1b] Biến đổi LLM trực tiếp mức Binary/ASM (objdump + Keystone)\n"
+        "  [bold yellow]3b[/] hoặc [bold white]bin-llm[/]    : [Phase 1b] Biến đổi LLM trực tiếp mức Binary/ASM (Kaggle GPU / Local)\n"
         "  [bold yellow]3c[/] hoặc [bold white]baselines[/]  : [Phase 1c] Sinh baseline truyền thống (Compiler Flags + MetaMe, không LLM)\n"
         "  [bold yellow]4[/]  hoặc [bold white]validate[/]   : [Phase 2]  Biên dịch, Test chức năng & Checklist riêng từng loại\n"
         "  [bold yellow]5[/]  hoặc [bold white]analyze[/]    : [Phase 3]  Đo 8 chỉ số Radare2 & Vết Syscall strace\n"
         "  [bold yellow]6[/]  hoặc [bold white]evaluate[/]   : [Phase 4]  Tính khoảng cách Euclidean, Biểu đồ Radar & YARA\n\n"
-        "[bold cyan]HOẶC CHẠY TỰ ĐỘNG 1 CHẠM[/]\n"
+        "[bold cyan]HOẶC CHẠY TỰ ĐỘNG / TIẾP TỤC LUỒNG (RUN-ALL & RESUME)[/]\n"
         "  [bold yellow]7[/]  hoặc [bold white]run-all[/]    : Tự động chạy toàn bộ chuỗi nghiên cứu (LLM + Traditional)\n"
-        "  [bold yellow]8[/]  hoặc [bold white]traditional[/]: Chạy trọn gói Baseline truyền thống (3c ➔ 4 ➔ 5 ➔ 6, không cần LLM)\n\n"
-        "[bold cyan]CÔNG CỤ QUẢN LÝ OUTPUT & BÁO CÁO (REPORT, TREE & CLEANUP)[/]\n"
+        "  [bold yellow]8[/]  hoặc [bold white]traditional[/]: Chạy trọn gói Baseline truyền thống (3c ➔ 4 ➔ 5 ➔ 6, không cần LLM)\n"
+        "  [bold yellow]r[/]  hoặc [bold white]resume[/]     : Kiểm tra pipeline đang dừng ở giai đoạn nào (1a..4 / Kaggle) & chạy tiếp\n\n"
+        "[bold cyan]CÔNG CỤ QUẢN LÝ OUTPUT, BÁO CÁO & ĐỒNG BỘ (CLEAN, REPORT & SYNC)[/]\n"
         "  [bold yellow]9[/]  hoặc [bold white]clean[/]      : Xem hiện trạng output đang có, xem tree & xóa toàn bộ/chọn lọc\n"
-        "  [bold yellow]10[/] hoặc [bold white]report[/]     : In báo cáo đánh giá tổng quát (đã chạy vs chưa có dữ liệu)\n\n"
+        "  [bold yellow]10[/] hoặc [bold white]report[/]     : In báo cáo đánh giá tổng quát (đã chạy vs chưa có dữ liệu)\n"
+        "  [bold yellow]11[/] hoặc [bold white]sync[/]       : Đồng bộ code/source/prompts/notebook lên GitHub (auto-sync chạy kèm sau 3a/3b/6/7/8)\n\n"
         "[dim]TIỆN ÍCH:[/] [cyan]clear[/] (xóa màn hình)  |  [cyan]back[/] (quay lại)  |  [cyan]exit[/] (thoát)"
     )
     console.print(Panel(
         menu_text,
-        title="[bold cyan]Interactive Shell (REPL) - Chọn mã lệnh (1, 2, 3a-3c, 4-10) hoặc gõ tên lệnh[/]",
+        title="[bold cyan]Interactive Shell (REPL) - Chọn mã lệnh (1, 2, 3a-3c, 4-8, r, 9-11) hoặc tên lệnh[/]",
         box=box.ROUNDED,
         border_style="cyan"
     ))
@@ -2345,6 +3658,8 @@ def cmd_interactive():
                 cmd_status()
             elif base_cmd in ["3a", "3", "generate"]:
                 cmd_generate()
+            elif base_cmd in ["r", "3r", "resume"]:
+                cmd_resume()
             elif base_cmd in ["3b", "bin-llm", "binary-llm"]:
                 cmd_binary_llm()
             elif base_cmd in ["3c", "baselines", "baseline"]:
@@ -2359,7 +3674,9 @@ def cmd_interactive():
                 console.print("")
                 console.print(Rule("[bold cyan]Chuỗi Nghiên Cứu Tự Động (Run-All Pipeline)[/]", align="left", style="cyan"))
                 cmd_baselines(auto_confirm=True)
-                cmd_generate()
+                if not cmd_generate(from_run_all=True):
+                    console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả Kaggle để chạy tiếp Stage 2–4![/]")
+                    continue
                 cmd_validate(auto_confirm=True)
                 cmd_analyze(auto_confirm=True)
                 cmd_evaluate(auto_confirm=True)
@@ -2376,13 +3693,15 @@ def cmd_interactive():
                 cmd_clean()
             elif base_cmd in ["10", "report", "summary"]:
                 cmd_report()
+            elif base_cmd in ["11", "sync", "git-sync"]:
+                cmd_sync()
             elif base_cmd == "clear":
                 os.system('cls' if os.name == 'nt' else 'clear')
                 render_header()
             elif base_cmd == "help":
                 console.print(Panel(menu_text, box=box.ROUNDED))
             else:
-                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ [bold yellow]1-10[/] / [bold yellow]3a-3c[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
+                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ [bold yellow]1-11[/] / [bold yellow]3a-3c[/] / [bold yellow]r[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
         except (KeyboardInterrupt, EOFError):
             console.print("\n[bold yellow]Đã nhận lệnh thoát (Ctrl+C / EOF). Hẹn gặp lại![/]")
             break
@@ -2416,6 +3735,9 @@ def main():
     # generate
     subparsers.add_parser("generate", help="Launch LLM variant generation")
 
+    # resume
+    subparsers.add_parser("resume", help="Inspect Kaggle checkpoints, pick newest version, and resume pipeline")
+
     # baselines
     subparsers.add_parser("baselines", help="Generate non-LLM traditional baselines (Compiler Flags + MetaMe)")
 
@@ -2443,6 +3765,9 @@ def main():
     # clean
     subparsers.add_parser("clean", help="Manage and prune outputs, explore dynamic tree")
 
+    # sync
+    subparsers.add_parser("sync", help="Commit & push local code changes to GitHub remote")
+
     args = parser.parse_args()
 
     if args.subcommand == "interactive" or not args.subcommand:
@@ -2456,6 +3781,8 @@ def main():
         cmd_config()
     elif args.subcommand == "generate":
         cmd_generate()
+    elif args.subcommand == "resume":
+        cmd_resume()
     elif args.subcommand == "baselines":
         cmd_baselines()
     elif args.subcommand == "bin-llm":
@@ -2470,6 +3797,8 @@ def main():
         cmd_report()
     elif args.subcommand == "clean":
         cmd_clean()
+    elif args.subcommand == "sync":
+        cmd_sync()
     elif args.subcommand == "traditional":
         cmd_baselines(auto_confirm=True)
         cmd_validate(auto_confirm=True)
@@ -2478,11 +3807,11 @@ def main():
         cmd_report()
     elif args.subcommand == "run-all":
         cmd_baselines(auto_confirm=True)
-        cmd_generate()
-        cmd_validate(auto_confirm=True)
-        cmd_analyze(auto_confirm=True)
-        cmd_evaluate(auto_confirm=True)
-        cmd_report()
+        if cmd_generate(from_run_all=True):
+            cmd_validate(auto_confirm=True)
+            cmd_analyze(auto_confirm=True)
+            cmd_evaluate(auto_confirm=True)
+            cmd_report()
 
     if not args.batch:
         cmd_interactive()

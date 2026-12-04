@@ -11,8 +11,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 
 from cli import (
-    cmd_status, cmd_baselines, cmd_binary_llm, cmd_generate, cmd_validate,
-    cmd_analyze, cmd_evaluate, cmd_report, cmd_interactive,
+    cmd_status, cmd_baselines, cmd_binary_llm, cmd_generate, cmd_resume,
+    cmd_validate, cmd_analyze, cmd_evaluate, cmd_report, cmd_sync, cmd_interactive,
 )
 
 
@@ -23,17 +23,19 @@ def main():
     )
     parser.add_argument(
         "--step",
-        choices=["status", "baselines", "bin-llm", "generate", "validate", "analyze", "evaluate", "report", "traditional", "all"],
+        choices=["status", "baselines", "bin-llm", "generate", "resume", "validate", "analyze", "evaluate", "report", "sync", "traditional", "all"],
         default="status",
         help="Pipeline phase to execute (default: status)\n"
              "  status      : View system & research phase dashboard\n"
              "  generate    : Phase 1a - LLM Metamorphic variant generation (Source-level)\n"
-             "  bin-llm     : Phase 1b - Exploratory Binary-Level LLM Mutation (objdump + Keystone)\n"
+             "  bin-llm     : Phase 1b - Exploratory Binary-Level LLM Mutation (Kaggle GPU / Local)\n"
              "  baselines   : Phase 1c - Non-LLM Traditional Baselines (Compiler Flags + MetaMe)\n"
+             "  resume      : Inspect interrupted stage (1a..4 / Kaggle) & continue pipeline\n"
              "  validate    : Phase 2  - Method-specific checklist, compile & functional testing\n"
              "  analyze     : Phase 3  - Radare2 metrics & strace syscalls\n"
              "  evaluate    : Phase 4  - Euclidean divergence, charts & YARA report\n"
              "  report      : View comprehensive evaluation summary (completed vs unrun)\n"
+             "  sync        : Commit & push local repo changes to GitHub remote\n"
              "  traditional : Run full non-LLM baseline pipeline (baselines -> validate -> analyze -> evaluate)\n"
              "  all         : Run baselines + LLM generate -> validate -> analyze -> evaluate"
     )
@@ -58,6 +60,8 @@ def main():
         cmd_binary_llm(auto_confirm=True, target_mode=args.targets)
     elif args.step == "generate":
         cmd_generate()
+    elif args.step == "resume":
+        cmd_resume()
     elif args.step == "validate":
         cmd_validate(auto_confirm=True)
     elif args.step == "analyze":
@@ -66,6 +70,8 @@ def main():
         cmd_evaluate(auto_confirm=True)
     elif args.step == "report":
         cmd_report()
+    elif args.step == "sync":
+        cmd_sync()
     elif args.step == "traditional":
         cmd_baselines(auto_confirm=True, target_mode=args.targets)
         cmd_validate(auto_confirm=True)

@@ -38,6 +38,8 @@ console = Console()
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NOTEBOOKS_DIR = os.path.join(BASE_DIR, "notebooks")
 VARIANTS_DIR = os.path.join(BASE_DIR, "variants")
+BINARIES_DIR = os.path.join(BASE_DIR, "binaries")
+RESULTS_DIR = os.path.join(BASE_DIR, "results")
 METADATA_PATH = os.path.join(NOTEBOOKS_DIR, "kernel-metadata.json")
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 
@@ -59,9 +61,68 @@ def save_config(cfg: dict):
         json.dump(cfg, f, indent=2)
 
 
-def get_kernel_id() -> str:
-    """Read kernel id from kernel-metadata.json, dynamically synchronized with config.json."""
-    cfg = load_config()
+def get_checkpoint_dataset_id(cfg: dict = None) -> str:
+    """Return Kaggle Dataset ID used for persistent variant checkpoints."""
+    if cfg is None:
+        cfg = load_config()
+    custom_ds = (cfg.get("checkpoint_dataset") or "").strip()
+    if custom_ds and "/" in custom_ds:
+        return custom_ds
+    cfg_user = cfg.get("kaggle", {}).get("username", "luhngfuc").strip() or "luhngfuc"
+    return f"{cfg_user}/nextgen-variants-checkpoint"
+
+
+def ensure_checkpoint_dataset(cfg: dict = None) -> tuple:
+    """
+    Ensure the private checkpoint dataset exists on Kaggle so kernel-metadata.json
+    can mount it and notebook runs can push new versions to it.
+    Returns (dataset_id, exists_on_kaggle).
+    """
+    if cfg is None:
+        cfg = load_config()
+    dataset_id = get_checkpoint_dataset_id(cfg)
+    has_key = bool((cfg.get("kaggle", {}).get("key") or "").strip())
+    if not has_key:
+        return dataset_id, False
+
+    env = get_kaggle_env(cfg)
+    k_cmd = get_kaggle_cmd()
+
+    try:
+        st = subprocess.run(k_cmd + ["datasets", "status", dataset_id], capture_output=True, text=True, env=env, timeout=30)
+        if st.returncode == 0:
+            return dataset_id, True
+    except Exception:
+        pass
+
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            meta = {
+                "title": "Next-Gen Variants Checkpoint",
+                "id": dataset_id,
+                "licenses": [{"name": "CC0-1.0"}],
+                "isPrivate": True,
+            }
+            with open(os.path.join(tmp_dir, "dataset-metadata.json"), "w", encoding="utf-8") as f:
+                json.dump(meta, f, indent=2)
+            with open(os.path.join(tmp_dir, "checkpoint_manifest.json"), "w", encoding="utf-8") as f:
+                json.dump({"initialized": True, "dataset_id": dataset_id}, f, indent=2)
+
+            cr = subprocess.run(k_cmd + ["datasets", "create", "-p", tmp_dir, "-q"], capture_output=True, text=True, env=env, timeout=60)
+            if cr.returncode == 0:
+                return dataset_id, True
+            # Verify once more in case dataset existed despite status error
+            st2 = subprocess.run(k_cmd + ["datasets", "status", dataset_id], capture_output=True, text=True, env=env, timeout=30)
+            return dataset_id, (st2.returncode == 0)
+    except Exception:
+        return dataset_id, False
+
+
+def sync_kernel_metadata(cfg: dict = None, extra_dataset_sources: list = None) -> str:
+    """Read/write kernel-metadata.json synchronized with config.json and checkpoint dataset."""
+    if cfg is None:
+        cfg = load_config()
     cfg_user = cfg.get("kaggle", {}).get("username", "luhngfuc").strip() or "luhngfuc"
     expected_id = f"{cfg_user}/nextgen-generator"
 
@@ -97,6 +158,13 @@ def get_kernel_id() -> str:
         except Exception:
             pass
 
+    if extra_dataset_sources:
+        ds_list = list(meta.get("dataset_sources") or [])
+        for ds in extra_dataset_sources:
+            if ds and ds not in ds_list:
+                ds_list.append(ds)
+        meta["dataset_sources"] = ds_list
+
     meta["id"] = expected_id
     try:
         with open(METADATA_PATH, "w", encoding="utf-8") as f:
@@ -105,6 +173,295 @@ def get_kernel_id() -> str:
         pass
 
     return expected_id
+
+
+def get_kernel_id() -> str:
+    """Read kernel id from kernel-metadata.json, dynamically synchronized with config.json."""
+    return sync_kernel_metadata()
+
+
+def compute_notebook_logic_sha256(nb: dict) -> str:
+    """
+    Compute deterministic SHA-256 of notebook execution logic (Cell 1 after BASE_DIR + Cells 2..N),
+    excluding PAYLOAD and JOB_CONFIG so config/source updates do not cause circular hash changes.
+    """
+    import hashlib
+    h = hashlib.sha256()
+    for idx, cell in enumerate(nb.get("cells", [])):
+        if cell.get("cell_type") != "code":
+            continue
+        text = "".join(cell.get("source", []))
+        if idx == 1 or "PAYLOAD = {" in text or "JOB_CONFIG = {" in text:
+            anchor = 'BASE_DIR = "/kaggle/working"'
+            pos = text.find(anchor)
+            if pos != -1:
+                text = text[pos:]
+        normalized = "\n".join(line.rstrip("\r\n") for line in text.splitlines())
+        h.update(f"cell:{idx}\n{normalized}\n".encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+def sync_notebook_checkpoint_config(nb_path: str = None, cfg: dict = None, dataset_id: str = None) -> str:
+    """Ensure JOB_CONFIG in kaggle_generator.ipynb carries checkpoint settings and notebook_logic_sha256."""
+    if nb_path is None:
+        nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
+    if cfg is None:
+        cfg = load_config()
+    if not os.path.exists(nb_path):
+        return ""
+
+    with open(nb_path, "r", encoding="utf-8") as f:
+        nb = json.load(f)
+
+    logic_hash = compute_notebook_logic_sha256(nb)
+    user = cfg.get("kaggle", {}).get("username", "luhngfuc").strip() or "luhngfuc"
+    ckpt_ds = dataset_id or get_checkpoint_dataset_id(cfg)
+    interval_sec = int(cfg.get("checkpoint_interval_seconds", 180))
+    every_n = int(cfg.get("checkpoint_every_n", 5))
+
+    import re
+    for cell in nb.get("cells", []):
+        joined = "".join(cell.get("source", []))
+        m_job = re.search(r"JOB_CONFIG\s*=\s*(\{.*?\n\})", joined, flags=re.DOTALL)
+        if m_job:
+            try:
+                job_data = json.loads(m_job.group(1))
+            except Exception:
+                continue
+            job_data["kaggle_username"] = user
+            job_data["checkpoint_dataset"] = ckpt_ds
+            job_data["checkpoint_interval_seconds"] = interval_sec
+            job_data["checkpoint_every_n"] = every_n
+            job_data["notebook_logic_sha256"] = logic_hash
+            new_job_str = f"JOB_CONFIG = {json.dumps(job_data, indent=2)}"
+            joined = joined[:m_job.start()] + new_job_str + joined[m_job.end():]
+            cell["source"] = [l + "\n" for l in joined.splitlines()]
+            break
+
+    with open(nb_path, "w", encoding="utf-8") as f:
+        json.dump(nb, f, indent=1)
+    return logic_hash
+
+
+def compute_run_signature(payload_data: dict, job_data: dict) -> str:
+    """Compute the exact same 16-char SHA-256 RUN_SIGNATURE used inside Cell 3 of the notebook."""
+    import hashlib
+    mode = (job_data.get("mode") or "source_gen").strip()
+    raw_targets = job_data.get("targets", [])
+    all_sources = payload_data.get("sources", {})
+    if not raw_targets or raw_targets == ["all"]:
+        targets = sorted([k for k in all_sources.keys() if k != "testapi.c"])
+    else:
+        targets = sorted(raw_targets)
+
+    resolved_sources = {t: all_sources[t] for t in targets if t in all_sources}
+    if mode == "binary_llm":
+        sig_payload = {
+            "logic_version": "v2_dataset_ckpt_binllm",
+            "notebook_logic_sha256": job_data.get("notebook_logic_sha256", ""),
+            "mode": "binary_llm",
+            "model": job_data.get("model", "qwen2.5-coder:7b"),
+            "targets": targets,
+            "variants_per_target": int(job_data.get("variants_per_target", 3)),
+            "max_functions": int(job_data.get("max_functions", 8)),
+            "sources": resolved_sources,
+            "tests": payload_data.get("tests", {}),
+        }
+    else:
+        focuses = sorted([str(k) for k in job_data.get("focuses", ["1", "2", "3", "4", "5"])])
+        seeds = list(job_data.get("seeds", [42, 100, 202, 303, 404]))
+        profiles = sorted(job_data.get("prompt_profiles") or [job_data.get("prompt_profile", "codegenome")])
+
+        sig_payload = {
+            "logic_version": "v2_dataset_ckpt",
+            "notebook_logic_sha256": job_data.get("notebook_logic_sha256", ""),
+            "model": job_data.get("model", "qwen2.5-coder:7b"),
+            "targets": targets,
+            "focuses": focuses,
+            "seeds": seeds,
+            "prompt_profiles": profiles,
+            "sources": resolved_sources,
+            "prompts": payload_data.get("prompts", {}),
+        }
+    return hashlib.sha256(
+        json.dumps(sig_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:16]
+
+
+def get_kernel_status(kernel_id: str = None, cfg: dict = None) -> dict:
+    """Query Kaggle kernel execution status safely without raising."""
+    if cfg is None:
+        cfg = load_config()
+    kernel_id = kernel_id or sync_kernel_metadata(cfg)
+    has_key = bool((cfg.get("kaggle", {}).get("key") or "").strip())
+    if not has_key:
+        return {"kernel_id": kernel_id, "reachable": False, "status": "no_key", "raw": "Kaggle API key missing", "is_complete": False, "is_running": False, "is_error": False}
+    try:
+        res = subprocess.run(get_kaggle_cmd() + ["kernels", "status", kernel_id], capture_output=True, text=True, env=get_kaggle_env(cfg), timeout=25)
+        raw = (res.stdout or res.stderr or "").strip()
+        low = raw.lower()
+        is_complete = "complete" in low
+        is_running = ("running" in low) or ("queued" in low)
+        is_error = ("error" in low) or ("cancel" in low)
+        status = "complete" if is_complete else ("running" if is_running else ("error" if is_error else (raw or "unknown")))
+        return {
+            "kernel_id": kernel_id,
+            "reachable": (res.returncode == 0),
+            "status": status,
+            "raw": raw,
+            "is_complete": is_complete,
+            "is_running": is_running,
+            "is_error": is_error,
+        }
+    except Exception as e:
+        return {"kernel_id": kernel_id, "reachable": False, "status": "unreachable", "raw": str(e), "is_complete": False, "is_running": False, "is_error": False}
+
+
+def inspect_checkpoint_sources(cfg: dict = None, pending_job: dict = None) -> dict:
+    """
+    Inspect lightweight metadata from Kaggle Kernel, Kaggle Checkpoint Dataset,
+    and local variants/ so the user can pick the newest/best version before pulling.
+    """
+    import csv
+    import glob
+    import io
+    import tempfile
+
+    if cfg is None:
+        cfg = load_config()
+
+    kernel_id = (pending_job or {}).get("kernel_id") or sync_kernel_metadata(cfg)
+    dataset_id = (pending_job or {}).get("checkpoint_dataset") or get_checkpoint_dataset_id(cfg)
+    expected_sig = (pending_job or {}).get("run_signature", "")
+
+    kernel_info = get_kernel_status(kernel_id=kernel_id, cfg=cfg)
+
+    ds_info = {
+        "dataset_id": dataset_id,
+        "reachable": False,
+        "has_checkpoint": False,
+        "mode": "",
+        "run_signature": "",
+        "run_date": "",
+        "completed_count": 0,
+        "total_tasks": 0,
+        "updated_at": "",
+        "reason": "",
+        "job_summary": {},
+        "files": [],
+        "matches_pending": None,
+        "error": "",
+    }
+
+    has_key = bool((cfg.get("kaggle", {}).get("key") or "").strip())
+    if has_key:
+        env = get_kaggle_env(cfg)
+        k_cmd = get_kaggle_cmd()
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                dl = subprocess.run(
+                    k_cmd + ["datasets", "download", "-d", dataset_id, "-f", "checkpoint_manifest.json", "-p", tmp_dir, "-o", "-q"],
+                    capture_output=True, text=True, env=env, timeout=25
+                )
+                mf_path = os.path.join(tmp_dir, "checkpoint_manifest.json")
+                if dl.returncode == 0 and os.path.exists(mf_path):
+                    with open(mf_path, "r", encoding="utf-8") as mf:
+                        m = json.load(mf)
+                    ds_info["reachable"] = True
+                    ds_info["mode"] = m.get("mode") or (m.get("job_summary") or {}).get("mode", "source_gen")
+                    ds_info["run_signature"] = m.get("run_signature", "")
+                    ds_info["run_date"] = m.get("run_date", "")
+                    ds_info["completed_count"] = int(m.get("completed_count", 0) or 0)
+                    ds_info["total_tasks"] = int(m.get("total_tasks", 0) or 0)
+                    ds_info["updated_at"] = m.get("updated_at", "")
+                    ds_info["reason"] = m.get("reason", "")
+                    ds_info["job_summary"] = m.get("job_summary", {})
+                    ds_info["has_checkpoint"] = bool(ds_info["run_signature"] or ds_info["completed_count"] > 0)
+                    if expected_sig and ds_info["run_signature"]:
+                        ds_info["matches_pending"] = (ds_info["run_signature"] == expected_sig)
+                else:
+                    ds_info["error"] = (dl.stderr or dl.stdout or "").strip()
+
+                fl = subprocess.run(
+                    k_cmd + ["datasets", "files", "-v", dataset_id],
+                    capture_output=True, text=True, env=env, timeout=25
+                )
+                if fl.returncode == 0 and fl.stdout.strip():
+                    ds_info["reachable"] = True
+                    rows = list(csv.DictReader(io.StringIO(fl.stdout.strip())))
+                    ds_info["files"] = rows
+                    if not ds_info["updated_at"] and rows:
+                        dates = [r.get("creationDate", "") for r in rows if r.get("creationDate")]
+                        if dates:
+                            ds_info["updated_at"] = max(dates)
+                    if any(r.get("name") == "variants_checkpoint.zip" for r in rows):
+                        ds_info["has_checkpoint"] = True
+        except Exception as e:
+            ds_info["error"] = str(e)
+    else:
+        ds_info["error"] = "Kaggle API key missing"
+
+    local_c = sorted(glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True))
+    local_binllm = sorted(glob.glob(os.path.join(BINARIES_DIR, "*__binllm__*")))
+    local_info = {
+        "c_count": len(local_c),
+        "binllm_count": len(local_binllm),
+        "mode": "",
+        "run_signature": "",
+        "completed_count": 0,
+        "total_tasks": 0,
+        "updated_at": "",
+        "job_summary": {},
+        "matches_pending": None,
+    }
+    for fname in ("checkpoint.json", "checkpoint_manifest.json"):
+        lp = os.path.join(VARIANTS_DIR, fname)
+        if os.path.exists(lp):
+            try:
+                with open(lp, "r", encoding="utf-8") as f:
+                    ld = json.load(f)
+                if not local_info["mode"]:
+                    local_info["mode"] = ld.get("mode") or (ld.get("job_summary") or {}).get("mode", "")
+                if not local_info["run_signature"]:
+                    local_info["run_signature"] = ld.get("run_signature", "")
+                if not local_info["updated_at"]:
+                    local_info["updated_at"] = ld.get("updated_at", "")
+                if not local_info["job_summary"]:
+                    local_info["job_summary"] = ld.get("job_summary", {})
+                if "completed" in ld and isinstance(ld["completed"], dict):
+                    local_info["completed_count"] = len(ld["completed"])
+                elif "completed_count" in ld:
+                    local_info["completed_count"] = int(ld.get("completed_count", 0) or 0)
+                if "total_tasks" in ld:
+                    local_info["total_tasks"] = int(ld.get("total_tasks", 0) or 0)
+            except Exception:
+                pass
+    if expected_sig and local_info["run_signature"]:
+        local_info["matches_pending"] = (local_info["run_signature"] == expected_sig)
+
+    # Determine recommended newest option
+    recommended = "dataset"
+    if kernel_info["is_complete"]:
+        ds_done = (
+            ds_info["has_checkpoint"]
+            and ds_info["total_tasks"] > 0
+            and ds_info["completed_count"] >= ds_info["total_tasks"]
+            and (not expected_sig or ds_info["run_signature"] == expected_sig)
+        )
+        recommended = "dataset" if ds_done else "kernel"
+    elif kernel_info["is_running"]:
+        recommended = "watch"
+    elif ds_info["has_checkpoint"]:
+        recommended = "dataset"
+    elif local_info["c_count"] > 0 or local_info["binllm_count"] > 0:
+        recommended = "local"
+
+    return {
+        "kernel": kernel_info,
+        "dataset": ds_info,
+        "local": local_info,
+        "recommended": recommended,
+    }
 
 
 def get_kaggle_cmd() -> list:
@@ -199,11 +556,16 @@ def setup_auth(key: str, username: str = None):
 
 
 def push_notebook():
-    """Push notebook to Kaggle GPU via Kaggle CLI."""
-    kernel_id = get_kernel_id()
+    """Push notebook to Kaggle GPU via Kaggle CLI, syncing checkpoint dataset metadata first."""
+    cfg = load_config()
+    ds_id, ds_ok = ensure_checkpoint_dataset(cfg)
+    kernel_id = sync_kernel_metadata(cfg, extra_dataset_sources=[ds_id] if ds_ok else None)
+    logic_hash = sync_notebook_checkpoint_config(cfg=cfg, dataset_id=ds_id)
     console.print(Panel(
         f"[bold cyan]Pushing Notebook to Kaggle GPU...[/]\n"
         f"Target Kernel: [yellow]{kernel_id}[/]\n"
+        f"Checkpoint Dataset: [green]{ds_id}[/] ({'mounted' if ds_ok else 'will create on run'})\n"
+        f"Logic Hash: [dim]{logic_hash or 'N/A'}[/]\n"
         f"Source: [cyan]{NOTEBOOKS_DIR}[/]",
         title="Kaggle Kernels Push",
         border_style="cyan"
@@ -251,13 +613,182 @@ def watch_kernel(kernel_id: str = None, poll_interval: int = 15):
             if "complete" in status_text.lower():
                 progress.update(task, description="[bold green]✔ Execution Complete![/]")
                 console.print(f"\n[bold green]✔ Job finished in {time_str}![/] Ready to download results.")
-                break
+                return True
             elif "error" in status_text.lower() or "cancel" in status_text.lower():
                 progress.update(task, description=f"[bold red]✘ Job Failed: {status_text}[/]")
                 console.print(f"\n[bold red]✘ Kaggle execution terminated with error: {status_text}[/]")
                 return False
 
             time.sleep(poll_interval)
+
+
+def _render_variants_tree(title: str = "[bold green]Extracted Dynamic Variants Tree[/]"):
+    """Render directory tree of pulled .c variants in VARIANTS_DIR."""
+    from rich.tree import Tree
+    import glob
+    variants = sorted(glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True))
+    if variants:
+        root_tree = Tree(f"[bold cyan]{VARIANTS_DIR}[/] ([bold green]{len(variants)} total variants[/])")
+        tree_dict = {}
+        for v in variants:
+            rel = os.path.relpath(v, VARIANTS_DIR)
+            parts = rel.replace("\\", "/").split("/")
+            if len(parts) >= 5:
+                d_name, m_name, s_name, f_name, fname = parts[0], parts[1], parts[2], parts[3], parts[4]
+                tree_dict.setdefault(d_name, {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault(f_name, []).append((fname, os.path.getsize(v)))
+            elif len(parts) == 4:
+                m_name, s_name, f_name, fname = parts[0], parts[1], parts[2], parts[3]
+                tree_dict.setdefault("archive", {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault(f_name, []).append((fname, os.path.getsize(v)))
+            elif len(parts) == 3:
+                m_name, s_name, fname = parts[0], parts[1], parts[2]
+                tree_dict.setdefault("archive", {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault("general", []).append((fname, os.path.getsize(v)))
+            else:
+                tree_dict.setdefault("root", {}).setdefault("general", {}).setdefault("general", {}).setdefault("flat", []).append((parts[-1], os.path.getsize(v)))
+
+        for d, models in tree_dict.items():
+            d_branch = root_tree.add(f"[bold magenta]📅 {d}/[/]")
+            for m, srcs in models.items():
+                m_branch = d_branch.add(f"[bold yellow]🤖 {m}/[/]")
+                for s, focuses in srcs.items():
+                    s_branch = m_branch.add(f"[bold green]📄 {s}/[/]")
+                    for f, f_list in focuses.items():
+                        f_branch = s_branch.add(f"[cyan]🎯 {f}/[/] [dim]({len(f_list)} files)[/]")
+                        for fname, fsize in f_list:
+                            f_branch.add(f"[white]{fname}[/] [dim magenta]({fsize} B)[/]")
+        console.print(Panel(root_tree, title=title, box=box.ROUNDED))
+    else:
+        console.print(f"[yellow]No .c variants found in {VARIANTS_DIR}[/]")
+    console.print(f"\n[bold green]✔ All variants ready in {VARIANTS_DIR}![/]")
+    console.print("[yellow]Next step: Run 'python run_pipeline.py --step all' to validate and measure![/]")
+
+
+def sync_pulled_binllm_artifacts(variants_dir: str = VARIANTS_DIR, binaries_dir: str = BINARIES_DIR, results_dir: str = RESULTS_DIR) -> dict:
+    """
+    If pulled Kaggle artifacts contain Phase 1b (binary_llm) outputs inside variants/binllm_outputs/,
+    route patched ELF binaries into binaries/ and patch audit logs into results/.
+    """
+    import glob
+    import shutil
+    from datetime import datetime
+
+    binllm_stage = os.path.join(variants_dir, "binllm_outputs")
+    if not os.path.isdir(binllm_stage):
+        return {"detected": False, "binaries_copied": 0, "originals_copied": 0, "patches_logged": 0}
+
+    os.makedirs(binaries_dir, exist_ok=True)
+    os.makedirs(results_dir, exist_ok=True)
+
+    run_date = datetime.now().strftime("%Y-%m-%d")
+    for mf_name in ("checkpoint.json", "checkpoint_manifest.json"):
+        mf_path = os.path.join(variants_dir, mf_name)
+        if os.path.exists(mf_path):
+            try:
+                with open(mf_path, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                if d.get("run_date"):
+                    run_date = d["run_date"]
+                    break
+            except Exception:
+                pass
+
+    date_bin_dir = os.path.join(binaries_dir, run_date)
+    date_res_dir = os.path.join(results_dir, run_date)
+    os.makedirs(date_bin_dir, exist_ok=True)
+    os.makedirs(date_res_dir, exist_ok=True)
+
+    bins_copied = 0
+    origs_copied = 0
+    for root, _, files in os.walk(binllm_stage):
+        for fn in sorted(files):
+            src_p = os.path.join(root, fn)
+            if fn == "binary_llm_patches.jsonl":
+                continue
+            if "__binllm__" in fn:
+                dst_flat = os.path.join(binaries_dir, fn)
+                shutil.copy2(src_p, dst_flat)
+                try:
+                    os.chmod(dst_flat, 0o755)
+                except Exception:
+                    pass
+                parts = fn.split("__")
+                stem = parts[0] if len(parts) >= 3 else "unknown"
+                safe_m = parts[2] if len(parts) >= 3 else "model"
+                tree_dir = os.path.join(date_bin_dir, "binary_llm", safe_m, stem)
+                os.makedirs(tree_dir, exist_ok=True)
+                dst_tree = os.path.join(tree_dir, fn)
+                shutil.copy2(src_p, dst_tree)
+                try:
+                    os.chmod(dst_tree, 0o755)
+                except Exception:
+                    pass
+                bins_copied += 1
+            elif "__ORIGINAL" in fn:
+                dst_orig = os.path.join(binaries_dir, fn)
+                if not os.path.exists(dst_orig):
+                    shutil.copy2(src_p, dst_orig)
+                    try:
+                        os.chmod(dst_orig, 0o755)
+                    except Exception:
+                        pass
+                    origs_copied += 1
+                base_tree = os.path.join(date_bin_dir, "baseline")
+                os.makedirs(base_tree, exist_ok=True)
+                dst_base_tree = os.path.join(base_tree, fn)
+                if not os.path.exists(dst_base_tree):
+                    shutil.copy2(src_p, dst_base_tree)
+
+    patch_logs = glob.glob(os.path.join(binllm_stage, "**", "binary_llm_patches.jsonl"), recursive=True)
+    merged_rows = {}
+    existing_res_log = os.path.join(results_dir, "binary_llm_patches.jsonl")
+    for p in [existing_res_log] + patch_logs:
+        if not os.path.exists(p):
+            continue
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        rec = json.loads(line)
+                        key = rec.get("binary") or line
+                        merged_rows[key] = rec
+        except Exception:
+            pass
+
+    if merged_rows:
+        for td in (results_dir, date_res_dir):
+            out_log = os.path.join(td, "binary_llm_patches.jsonl")
+            try:
+                with open(out_log, "w", encoding="utf-8") as f:
+                    for rec in merged_rows.values():
+                        f.write(json.dumps(rec) + "\n")
+            except Exception:
+                pass
+
+    if merged_rows or bins_copied > 0:
+        tbl = Table(box=box.ROUNDED, title="[bold cyan]Pulled Phase 1b (Binary-LLM) Artifacts[/]")
+        tbl.add_column("Binary", style="cyan")
+        tbl.add_column("Proposed", justify="right")
+        tbl.add_column("Applied", justify="right", style="green")
+        tbl.add_column("Status", justify="center")
+        for rec in merged_rows.values():
+            st_str = "[green]PASS[/]" if rec.get("success") else f"[yellow]{rec.get('error', '0 patches')[:24]}[/]"
+            tbl.add_row(
+                str(rec.get("binary", "")),
+                str(rec.get("patches_proposed", 0)),
+                str(rec.get("patches_applied", 0)),
+                st_str,
+            )
+        console.print(tbl)
+        console.print(
+            f"[bold green]✔ Synced {bins_copied} Binary-LLM ELF(s) -> {binaries_dir}/ "
+            f"and {len(merged_rows)} patch record(s) -> {results_dir}/binary_llm_patches.jsonl[/]"
+        )
+
+    return {
+        "detected": True,
+        "binaries_copied": bins_copied,
+        "originals_copied": origs_copied,
+        "patches_logged": len(merged_rows),
+    }
 
 
 def pull_results(kernel_id: str = None):
@@ -301,53 +832,22 @@ def pull_results(kernel_id: str = None):
                     progress.advance(extract_task)
 
     # Clean up non-variant temporary noise pulled from Kaggle root if any
-    for noisy in ["source", "prompts", "variants"]:
+    for noisy in ["source", "prompts", "variants", "src", "tests"]:
         noisy_dir = os.path.join(VARIANTS_DIR, noisy)
         if os.path.isdir(noisy_dir):
             import shutil
             shutil.rmtree(noisy_dir, ignore_errors=True)
 
-    # Summary tree of pulled variants
-    from rich.tree import Tree
-    import glob
-    variants = sorted(glob.glob(os.path.join(VARIANTS_DIR, "**", "*.c"), recursive=True))
-    if variants:
-        root_tree = Tree(f"[bold cyan]{VARIANTS_DIR}[/] ([bold green]{len(variants)} total variants[/])")
-        tree_dict = {}
-        for v in variants:
-            rel = os.path.relpath(v, VARIANTS_DIR)
-            parts = rel.replace("\\", "/").split("/")
-            if len(parts) >= 5:
-                d_name, m_name, s_name, f_name, fname = parts[0], parts[1], parts[2], parts[3], parts[4]
-                tree_dict.setdefault(d_name, {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault(f_name, []).append((fname, os.path.getsize(v)))
-            elif len(parts) == 4:
-                m_name, s_name, f_name, fname = parts[0], parts[1], parts[2], parts[3]
-                tree_dict.setdefault("archive", {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault(f_name, []).append((fname, os.path.getsize(v)))
-            elif len(parts) == 3:
-                m_name, s_name, fname = parts[0], parts[1], parts[2]
-                tree_dict.setdefault("archive", {}).setdefault(m_name, {}).setdefault(s_name, {}).setdefault("general", []).append((fname, os.path.getsize(v)))
-            else:
-                tree_dict.setdefault("root", {}).setdefault("general", {}).setdefault("general", {}).setdefault("flat", []).append((parts[-1], os.path.getsize(v)))
-
-        for d, models in tree_dict.items():
-            d_branch = root_tree.add(f"[bold magenta]📅 {d}/[/]")
-            for m, srcs in models.items():
-                m_branch = d_branch.add(f"[bold yellow]🤖 {m}/[/]")
-                for s, focuses in srcs.items():
-                    s_branch = m_branch.add(f"[bold green]📄 {s}/[/]")
-                    for f, f_list in focuses.items():
-                        f_branch = s_branch.add(f"[cyan]🎯 {f}/[/] [dim]({len(f_list)} files)[/]")
-                        for fname, fsize in f_list:
-                            f_branch.add(f"[white]{fname}[/] [dim magenta]({fsize} B)[/]")
-        console.print(Panel(root_tree, title="[bold green]Extracted Dynamic Variants Tree[/]", box=box.ROUNDED))
-    else:
-        console.print(f"[yellow]No .c variants found in {VARIANTS_DIR}[/]")
-    console.print(f"\n[bold green]✔ All variants ready in {VARIANTS_DIR}![/]")
-    console.print("[yellow]Next step: Run 'python run_pipeline.py --step all' to validate and measure![/]")
+    bl_sync = sync_pulled_binllm_artifacts()
+    if not bl_sync.get("detected"):
+        _render_variants_tree()
+    return True
 
 
-def pull_dataset_checkpoint(dataset_id: str = "luhngfuc/nextgen-variants-checkpoint"):
-    """Download checkpoint dataset directly from Kaggle Datasets."""
+def pull_dataset_checkpoint(dataset_id: str = None):
+    """Download checkpoint dataset directly from Kaggle Datasets and unpack variants_checkpoint.zip."""
+    cfg = load_config()
+    dataset_id = dataset_id or get_checkpoint_dataset_id(cfg)
     os.makedirs(VARIANTS_DIR, exist_ok=True)
     console.print(Panel(
         f"[bold cyan]Pulling Checkpoint Dataset from Kaggle...[/]\n"
@@ -358,13 +858,40 @@ def pull_dataset_checkpoint(dataset_id: str = "luhngfuc/nextgen-variants-checkpo
     ))
 
     with console.status("[bold green]Downloading checkpoint dataset...", spinner="dots"):
-        res = subprocess.run(get_kaggle_cmd() + ["datasets", "download", "-d", dataset_id, "-p", VARIANTS_DIR, "--unzip"], capture_output=True, text=True, env=get_kaggle_env())
+        res = subprocess.run(get_kaggle_cmd() + ["datasets", "download", "-d", dataset_id, "-p", VARIANTS_DIR, "--unzip"], capture_output=True, text=True, env=get_kaggle_env(cfg))
 
     if res.returncode == 0:
         console.print(f"[bold green]✔ Checkpoint dataset downloaded and unzipped successfully![/]")
-        pull_results()
+        bundle_zip = os.path.join(VARIANTS_DIR, "variants_checkpoint.zip")
+        if os.path.exists(bundle_zip):
+            with zipfile.ZipFile(bundle_zip, "r") as z:
+                z.extractall(VARIANTS_DIR)
+            try:
+                os.remove(bundle_zip)
+            except Exception:
+                pass
+        manifest_path = os.path.join(VARIANTS_DIR, "checkpoint_manifest.json")
+        if os.path.exists(manifest_path):
+            try:
+                with open(manifest_path, "r", encoding="utf-8") as mf:
+                    m = json.load(mf)
+                if m.get("run_signature"):
+                    console.print(
+                        f"[cyan]Checkpoint Signature:[/] [bold yellow]{m.get('run_signature')}[/] | "
+                        f"Mode: [magenta]{m.get('mode') or (m.get('job_summary') or {}).get('mode', 'source_gen')}[/] | "
+                        f"Progress: [green]{m.get('completed_count', '?')}/{m.get('total_tasks', '?')}[/] | "
+                        f"Updated: [dim]{m.get('updated_at', '')}[/]"
+                    )
+            except Exception:
+                pass
+        bl_sync = sync_pulled_binllm_artifacts()
+        if not bl_sync.get("detected"):
+            _render_variants_tree(title="[bold green]Variants Restored from Checkpoint Dataset[/]")
+        return True
     else:
-        console.print(f"[bold red]✘ Failed to pull dataset:[/] {res.stderr.strip()}", style="red")
+        err = res.stderr.strip() or res.stdout.strip() or f"Exit {res.returncode}"
+        console.print(f"[bold red]✘ Failed to pull dataset:[/] {err}", style="red")
+        return False
 
 
 def main():
