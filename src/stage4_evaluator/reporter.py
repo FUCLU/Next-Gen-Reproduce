@@ -76,7 +76,8 @@ def build_consolidated_table(results_dir: str, date_res_dir: str = None) -> pd.D
     if not df_y.empty:
         y_cols = [c for c in [
             "binary", "detected", "strict_detected", "or_critique_detected",
-            "matched_rules_count", "matched_strings_count", "matched_rules"
+            "byte_strict_detected", "byte_or_detected",
+            "matched_rules_count", "matched_strings_count", "matched_rules", "rule_mode"
         ] if c in df_y.columns]
         y_ren = df_y[y_cols].rename(columns={"detected": "yara_any_detected"})
         merged = merged.merge(y_ren, on="binary", how="left")
@@ -166,6 +167,8 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                 hash_evade = f"{round(100 * grp['hash_changed_vs_base'].mean(), 1)}%" if "hash_changed_vs_base" in grp.columns else "-"
                 strict_ev = f"{round(100 * (grp['strict_detected'] == False).mean(), 1)}%" if "strict_detected" in grp.columns and grp["strict_detected"].notna().any() else "-"
                 or_ev = f"{round(100 * (grp['or_critique_detected'] == False).mean(), 1)}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
+                byte_s_ev = f"{round(100 * (grp['byte_strict_detected'] == False).mean(), 1)}%" if "byte_strict_detected" in grp.columns and grp["byte_strict_detected"].notna().any() else "-"
+                byte_o_ev = f"{round(100 * (grp['byte_or_detected'] == False).mean(), 1)}%" if "byte_or_detected" in grp.columns and grp["byte_or_detected"].notna().any() else "-"
                 return {
                     "Count": len(grp),
                     "Func Pass": pass_rate,
@@ -178,8 +181,10 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                         if "ngram_3_similarity_to_base" in grp.columns and grp["ngram_3_similarity_to_base"].notna().any() else "-"
                     ),
                     "SHA256 Evade": hash_evade,
-                    "YARA Strict Evade": strict_ev,
-                    "YARA OR Evade": or_ev,
+                    "YARA Str Strict Evade": strict_ev,
+                    "YARA Str OR Evade": or_ev,
+                    "YARA Byte Strict Evade": byte_s_ev,
+                    "YARA Byte OR Evade": byte_o_ev,
                 }
 
             agg_rows = []
@@ -235,7 +240,8 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
             "paper_euclid_raw", "paper_m1_dominance_pct",
             "fixed_euclid_norm", "fixed_euclid_norm_no_m1", "fixed_cosine_dist",
             "total_syscalls", "loader_noise_pct", "ngram_3_similarity_to_base", "ngram_3_cosine_app_only",
-            "hash_changed_vs_base", "strict_detected", "or_critique_detected"
+            "hash_changed_vs_base", "strict_detected", "or_critique_detected",
+            "byte_strict_detected", "byte_or_detected"
         ]
         avail_cols = [c for c in detail_cols if c in merged.columns]
         for src, grp in merged.groupby("source"):
@@ -283,8 +289,13 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                 f"4. **Dynamic Syscall Loader Noise:** On average **{avg_loader:.1f}%** of traced syscalls come from dynamic linker (`ld.so`/libc) initialization rather than benchmark logic, explaining why raw syscall cosine similarity remains artificially high for toy programs."
             )
         if "strict_detected" in non_orig.columns and "hash_changed_vs_base" in non_orig.columns:
+            byte_msg = ""
+            if "byte_strict_detected" in non_orig.columns and non_orig["byte_strict_detected"].notna().any():
+                b_s = round(100 * non_orig["byte_strict_detected"].mean(), 1)
+                b_o = round(100 * non_orig["byte_or_detected"].mean(), 1) if "byte_or_detected" in non_orig.columns else 0.0
+                byte_msg = f" Meanwhile, dynamic `.text` opcode/byte YARA rules detected **{b_s}%** (Byte-Strict) and **{b_o}%** (Byte-OR), directly measuring machine-code structural evasion."
             lines.append(
-                f"5. **Signature vs. Hash Evasion:** While **{round(100 * non_orig['hash_changed_vs_base'].mean(), 1)}%** of non-original binaries changed SHA-256 hash (trivially evading hash-based checks), static YARA string signatures still detected **{round(100 * non_orig['strict_detected'].mean(), 1)}%** (Strict) and **{round(100 * non_orig['or_critique_detected'].mean(), 1)}%** (OR-rule)."
+                f"5. **Signature vs. Hash Evasion:** While **{round(100 * non_orig['hash_changed_vs_base'].mean(), 1)}%** of non-original binaries changed SHA-256 hash (trivially evading hash-based checks), dynamic per-ORIGINAL YARA string/import signatures still detected **{round(100 * non_orig['strict_detected'].mean(), 1)}%** (Strict) and **{round(100 * non_orig['or_critique_detected'].mean(), 1)}%** (OR-rule).{byte_msg}"
             )
         lines.append(
             "6. **Threats to Validity (Source vs. Binary Confounding Factors):** Aggregate `LLM` vs. `BINARY_LLM` averages can be confounded by model family/size, prompt strategy (`codegenome` vs. `cot_strict`), per-program complexity, and binary in-place byte-size limits (`new_size <= old_size`). Always compare levels within matched cells in **Section 3.1 (`Method × Model × Prompt Profile`)** and **Section 3.2 (`Source × Method`)**."

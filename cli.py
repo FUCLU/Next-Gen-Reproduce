@@ -10,8 +10,15 @@ import glob
 import json
 import time
 import shutil
+import hashlib
 import argparse
+import importlib
+import importlib.metadata
+import importlib.util
+import threading
+import contextlib
 import subprocess
+from datetime import datetime
 from typing import Optional, List
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -132,7 +139,7 @@ def load_pipeline_state() -> dict:
     return _load_json_dict(PIPELINE_STATE_PATH) or {}
 
 
-def update_pipeline_state(stage: str, status: str, flow: Optional[str] = None, note: str = ""):
+def update_pipeline_state(stage: str, status: str, flow: Optional[str] = None, note: str = "", extra: Optional[dict] = None):
     """Record current pipeline stage & status to support stage-aware resume."""
     st = load_pipeline_state()
     if flow:
@@ -149,11 +156,72 @@ def update_pipeline_state(stage: str, status: str, flow: Optional[str] = None, n
     st["completed_stages"] = completed
     st["note"] = note
     st["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    if extra:
+        st.update(extra)
     _save_json_dict(PIPELINE_STATE_PATH, st)
 
 
 def clear_pipeline_state():
     _remove_file_quiet(PIPELINE_STATE_PATH)
+
+
+def _compute_stage4_code_hash() -> str:
+    """Compute combined SHA-256 of Stage 4 evaluator source files to detect code updates."""
+    h = hashlib.sha256()
+    s4_dir = os.path.join(BASE_DIR, "src", "stage4_evaluator")
+    for fname in ("yara_eval.py", "distance.py", "reporter.py", "visualizer.py"):
+        fpath = os.path.join(s4_dir, fname)
+        if os.path.exists(fpath):
+            h.update(fname.encode("utf-8"))
+            with open(fpath, "rb") as f:
+                h.update(f.read())
+    return h.hexdigest()[:16]
+
+
+def _check_stage4_staleness() -> str:
+    """
+    Detect if Stage 4 outputs are stale relative to Stage 4 source code or Stage 2/3 inputs.
+    Returns a human-readable reason string if re-running Stage 4 is recommended, else "".
+    """
+    metrics_csv = os.path.join(RESULTS_DIR, "metrics.csv")
+    if not os.path.exists(metrics_csv):
+        return ""
+
+    out_files = [
+        os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md"),
+        os.path.join(RESULTS_DIR, "consolidated_evaluation.csv"),
+        os.path.join(RESULTS_DIR, "yara_detection.csv"),
+        os.path.join(RESULTS_DIR, "distance_matrix.csv"),
+    ]
+    existing_outs = [p for p in out_files if os.path.exists(p)]
+    if not existing_outs:
+        return ""
+    if len(existing_outs) < len(out_files):
+        return "Thiếu một phần file kết quả Stage 4"
+
+    min_out_mtime = min(os.path.getmtime(p) for p in existing_outs)
+
+    for in_name in ("metrics.csv", "syscall_traces.csv", "test_status.csv"):
+        ip = os.path.join(RESULTS_DIR, in_name)
+        if os.path.exists(ip) and os.path.getmtime(ip) > min_out_mtime + 1.0:
+            return f"Dữ liệu đầu vào ({in_name}) mới hơn báo cáo Stage 4"
+
+    s4_dir = os.path.join(BASE_DIR, "src", "stage4_evaluator")
+    for fname in ("yara_eval.py", "distance.py", "reporter.py", "visualizer.py"):
+        fpath = os.path.join(s4_dir, fname)
+        if os.path.exists(fpath) and os.path.getmtime(fpath) > min_out_mtime + 1.0:
+            return f"Code Stage 4 ({fname}) đã cập nhật sau lần evaluate cuối"
+
+    st = load_pipeline_state()
+    saved_sha = st.get("stage4_code_sha", "")
+    if saved_sha and saved_sha != _compute_stage4_code_hash():
+        return "Code Stage 4 thay đổi (hash khác với lần evaluate cuối)"
+
+    yara_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "yara_detection.csv"))
+    if yara_rows and "byte_strict_detected" not in yara_rows[0]:
+        return "yara_detection.csv đang ở định dạng cũ (thiếu dynamic Byte/String YARA)"
+
+    return ""
 
 
 def _is_pending_run_complete(pending: Optional[dict]) -> bool:
@@ -276,12 +344,61 @@ def save_config(cfg: dict):
         json.dump(cfg, f, indent=2)
 
 
+def _find_git_bin() -> Optional[str]:
+    """Return a working git executable path (preferring Git for Windows over MSYS2)."""
+    candidates = []
+    for win_path in (
+        r"C:\Program Files\Git\cmd\git.exe",
+        r"C:\Program Files (x86)\Git\cmd\git.exe",
+        r"C:\Program Files\Git\bin\git.exe",
+    ):
+        if os.path.isfile(win_path):
+            candidates.append(win_path)
+    which_git = shutil.which("git")
+    if which_git and which_git not in candidates:
+        candidates.append(which_git)
+    for cand in candidates:
+        try:
+            probe = subprocess.run([cand, "--version"], capture_output=True, text=True, timeout=5)
+            if probe.returncode == 0:
+                return cand
+        except Exception:
+            continue
+    return None
+
+
+def _run_git(
+    git_bin: str,
+    args: list,
+    timeout: int = 10,
+    non_interactive: bool = False,
+) -> subprocess.CompletedProcess:
+    env = None
+    if non_interactive:
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GCM_INTERACTIVE"] = "never"
+    prefix = ["-c", "core.filemode=false"] if (os.name == "nt" or str(BASE_DIR).startswith("/mnt/")) else []
+    return subprocess.run(
+        [git_bin] + prefix + args,
+        cwd=BASE_DIR,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        env=env,
+    )
+
+
 def _get_git_identity_info(cfg: Optional[dict] = None) -> dict:
     """Inspect active repo-local/global Git commit author, remote owner, gh CLI account, and latest commit."""
     if cfg is None:
         cfg = load_config()
+    git_bin = _find_git_bin()
     info = {
-        "is_git_repo": os.path.isdir(os.path.join(BASE_DIR, ".git")) and bool(shutil.which("git")),
+        "is_git_repo": os.path.isdir(os.path.join(BASE_DIR, ".git")) and bool(git_bin),
+        "git_bin": git_bin or "",
         "local_name": "",
         "local_email": "",
         "effective_name": "",
@@ -303,7 +420,7 @@ def _get_git_identity_info(cfg: Optional[dict] = None) -> dict:
 
     def _git_out(args: list) -> str:
         try:
-            r = subprocess.run(["git"] + args, cwd=BASE_DIR, capture_output=True, text=True, timeout=5)
+            r = _run_git(git_bin, args, timeout=5)
             return r.stdout.strip() if r.returncode == 0 else ""
         except Exception:
             return ""
@@ -373,12 +490,13 @@ def _get_git_identity_info(cfg: Optional[dict] = None) -> dict:
 
 def _set_repo_git_identity(name: str, email: str, save_to_cfg: bool = True):
     """Apply repo-local git user.name and user.email and optionally persist to config.json."""
+    git_bin = _find_git_bin() or "git"
     name = (name or "").strip()
     email = (email or "").strip()
     if name:
-        subprocess.run(["git", "config", "--local", "user.name", name], cwd=BASE_DIR, check=True)
+        subprocess.run([git_bin, "config", "--local", "user.name", name], cwd=BASE_DIR, check=True)
     if email:
-        subprocess.run(["git", "config", "--local", "user.email", email], cwd=BASE_DIR, check=True)
+        subprocess.run([git_bin, "config", "--local", "user.email", email], cwd=BASE_DIR, check=True)
     if save_to_cfg:
         cfg = load_config()
         if name:
@@ -463,26 +581,96 @@ def _verify_or_choose_git_identity(cfg: dict, interactive: bool = True) -> bool:
     return True
 
 
+def _pre_push_remote_check(interactive: bool = True) -> bool:
+    """Display local pending changes and check remote commits/branches before pushing.
+
+    Returns True to proceed with commit/push, False to cancel.
+    """
+    with console.status("[dim]Đang kiểm tra thay đổi cục bộ & trạng thái remote trước khi push...[/]", spinner="dots"):
+        st = inspect_remote_status(timeout=10)
+
+    if not st["is_git_repo"] or not st["remote_url"]:
+        return True
+
+    remote_label = st["upstream"] or f"{st['remote_name']}/{st['branch']}"
+    lines = [f"[bold cyan]Nhánh hiện tại:[/] {st['branch']} ➔ [green]{remote_label}[/]"]
+    if st["dirty_files"]:
+        lines.append(f"[yellow]• File chưa commit trên máy ({st['dirty_count']}):[/]")
+        for f_line in st["dirty_files"][:8]:
+            lines.append(f"    [dim]{f_line}[/]")
+        if st["dirty_count"] > 8:
+            lines.append(f"    [dim]... và {st['dirty_count'] - 8} file khác[/]")
+    if st["unpushed_commits"]:
+        lines.append(f"[magenta]• Commit trên máy chưa push ({st['ahead']}):[/]")
+        for c_line in st["unpushed_commits"][:5]:
+            lines.append(f"    ↑ {c_line}")
+        if st["ahead"] > 5:
+            lines.append(f"    [dim]... và {st['ahead'] - 5} commit khác[/]")
+
+    if st["remote_reachable"]:
+        if st["has_update"]:
+            lines.append(f"[red]• Remote ({remote_label}): ⚠ CÓ CODE MỚI chưa kéo về (remote={st['remote_sha'][:7] or '-'}).[/]")
+        else:
+            lines.append(f"[green]• Remote ({remote_label}): ✔ Không có commit mới.[/]")
+        if st["new_remote_branches"]:
+            lines.append(f"[yellow]• Nhánh mới trên remote chưa có trên máy:[/] {', '.join(st['new_remote_branches'][:8])}")
+        else:
+            lines.append("[dim]• Nhánh mới trên remote: Không có.[/]")
+    else:
+        lines.append(f"[dim]• Remote: ⚠ Không kiểm tra được ({st['error'] or 'offline/timeout'}).[/]")
+
+    border = "yellow" if (st["has_update"] or st["new_remote_branches"]) else "cyan"
+    console.print(Panel("\n".join(lines), title="[bold cyan]Kiểm Tra Trước Khi Push Lên Remote[/]", border_style=border, box=box.ROUNDED))
+
+    if not interactive:
+        return True
+
+    git_bin = st["git_bin"]
+    while st["has_update"] or st["new_remote_branches"]:
+        console.print("\n[bold yellow]Phát hiện cập nhật/nhánh mới trên remote — chọn hướng xử lý trước khi push:[/]")
+        console.print("  [bold yellow]1[/] : [bold white]Fetch[/]         ([dim]git fetch --prune — xem chi tiết commit/nhánh mới trước[/])")
+        console.print("  [bold yellow]2[/] : [bold white]Pull --rebase[/] ([dim]đồng bộ code mới, đặt thay đổi của mình lên trên rồi Push[/])")
+        console.print("  [bold yellow]3[/] : [bold white]Pull / Merge[/]  ([dim]git pull --no-rebase rồi Push[/])")
+        console.print("  [bold yellow]4[/] : [bold white]Vẫn Push[/]      ([dim]tiếp tục commit & push thẳng lên nhánh hiện tại[/])")
+        console.print("  [bold yellow]0[/] : [bold white]Hủy[/]           ([dim]không commit/push[/])")
+        pick = Prompt.ask("Chọn hướng xử lý", choices=["0", "1", "2", "3", "4"], default="2" if st["has_update"] else "1").strip()
+        if pick == "0":
+            console.print("[yellow]Đã hủy push.[/]")
+            return False
+        if pick == "1":
+            _execute_remote_sync_action(git_bin, st, "fetch")
+            st = inspect_remote_status(timeout=10)
+            continue
+        if pick == "2":
+            return _execute_remote_sync_action(git_bin, st, "rebase")
+        if pick == "3":
+            return _execute_remote_sync_action(git_bin, st, "pull")
+        if pick == "4":
+            return True
+    return True
+
+
 def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> bool:
     """
-    Verify commit identity, then safely stage (.gitignore-respecting), commit, and push
-    local code/source/prompt/notebook changes (plus any unpushed local commits) to GitHub remote.
+    Verify commit identity, optionally check remote updates/branches, then safely stage,
+    commit, and push local changes (plus any unpushed local commits) to GitHub remote.
     """
     cfg = load_config()
     if not force and not cfg.get("auto_sync_github", True):
         console.print("[dim]Auto-sync GitHub đang tắt trong config.json (bỏ qua).[/]")
         return True
 
-    if not shutil.which("git") or not os.path.isdir(os.path.join(BASE_DIR, ".git")):
+    git_bin = _find_git_bin()
+    if not git_bin or not os.path.isdir(os.path.join(BASE_DIR, ".git")):
         return False
 
     try:
-        git_st = subprocess.run(["git", "status", "--porcelain"], cwd=BASE_DIR, capture_output=True, text=True)
+        git_st = _run_git(git_bin, ["status", "--porcelain"], timeout=10)
         has_dirty = bool(git_st.stdout.strip())
 
         unpushed = 0
         try:
-            rev_res = subprocess.run(["git", "rev-list", "--count", "@{u}..HEAD"], cwd=BASE_DIR, capture_output=True, text=True)
+            rev_res = _run_git(git_bin, ["rev-list", "--count", "@{u}..HEAD"], timeout=5)
             if rev_res.returncode == 0 and rev_res.stdout.strip().isdigit():
                 unpushed = int(rev_res.stdout.strip())
         except Exception:
@@ -491,19 +679,39 @@ def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> boo
         if not has_dirty and unpushed == 0:
             id_info = _get_git_identity_info(cfg)
             id_lbl = f" ({id_info['effective_name']} <{id_info['effective_email']}> ({id_info['scope']}))" if id_info["effective_name"] else ""
-            console.print(f"[bold green]✔ Mã nguồn trên máy và GitHub đã đồng bộ![/][dim]{id_lbl}[/]")
+            console.print(f"[bold green]✔ Trên máy không có thay đổi/commit nào chưa push![/][dim]{id_lbl}[/]")
+            if force:
+                check_remote_updates(interactive=True, show_uptodate=True, timeout=10, allow_manual_fetch_fallback=True)
             return True
+
+        if force:
+            if not _pre_push_remote_check(interactive=True):
+                return False
+            git_st = _run_git(git_bin, ["status", "--porcelain"], timeout=10)
+            has_dirty = bool(git_st.stdout.strip())
+            rev_res = _run_git(git_bin, ["rev-list", "--count", "@{u}..HEAD"], timeout=5)
+            unpushed = int(rev_res.stdout.strip()) if rev_res.returncode == 0 and rev_res.stdout.strip().isdigit() else 0
+            if not has_dirty and unpushed == 0:
+                console.print("[bold green]✔ Mã nguồn đã đồng bộ với GitHub![/]")
+                return True
 
         if has_dirty:
             if not _verify_or_choose_git_identity(cfg, interactive=True):
                 return False
 
+        commit_msg = f"Auto-sync: {reason}"
+        if has_dirty and force:
+            commit_msg = Prompt.ask("Commit message (gõ '0' để hủy)", default=reason).strip() or reason
+            if commit_msg.lower() in ("0", "back", "b", "cancel", "huy"):
+                console.print("[yellow]Đã hủy commit/push.[/]")
+                return False
+
         msg_action = "Đang commit & đồng bộ thay đổi lên GitHub..." if has_dirty else f"Phát hiện {unpushed} commit chưa đẩy, đang push lên GitHub..."
         with console.status(f"[bold green]{msg_action}", spinner="dots"):
             if has_dirty:
-                subprocess.run(["git", "add", "."], cwd=BASE_DIR, check=True)
-                subprocess.run(["git", "commit", "-m", f"Auto-sync: {reason}"], cwd=BASE_DIR, check=False)
-            p_push = subprocess.run(["git", "push"], cwd=BASE_DIR, capture_output=True, text=True)
+                subprocess.run([git_bin, "-c", "core.filemode=false", "add", "."] if (os.name == "nt" or str(BASE_DIR).startswith("/mnt/")) else [git_bin, "add", "."], cwd=BASE_DIR, check=True)
+                subprocess.run([git_bin, "commit", "-m", commit_msg], cwd=BASE_DIR, check=False)
+            p_push = _run_git(git_bin, ["push"], timeout=60)
 
         if p_push.returncode == 0:
             id_after = _get_git_identity_info(load_config())
@@ -523,6 +731,1009 @@ def cmd_sync():
     render_header()
     console.print(Rule("[bold cyan]Đồng Bộ Mã Nguồn Lên GitHub (Git Sync)[/]", align="left", style="cyan"))
     _sync_github_repo(reason="manual sync from CLI", force=True)
+
+
+def _refresh_ahead_behind(git_bin: str, status: dict) -> None:
+    """Refresh ahead/behind/dirty counts and incoming commit list relative to upstream."""
+    def _out(args: list) -> str:
+        try:
+            r = _run_git(git_bin, args, timeout=10)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except Exception:
+            return ""
+
+    status["head_sha"] = _out(["rev-parse", "HEAD"])
+    tracking_ref = status.get("upstream") or (
+        f"{status['remote_name']}/{status['branch']}"
+        if status.get("remote_name") and status.get("branch")
+        else ""
+    )
+    status["tracking_sha"] = _out(["rev-parse", tracking_ref]) if tracking_ref else ""
+
+    porcelain = _out(["status", "--porcelain"])
+    dirty_files = [ln.strip() for ln in porcelain.splitlines() if ln.strip()] if porcelain else []
+    status["dirty_files"] = dirty_files
+    status["dirty_count"] = len(dirty_files)
+
+    ahead, behind = 0, 0
+    if tracking_ref and status["tracking_sha"]:
+        lr = _out(["rev-list", "--left-right", "--count", f"HEAD...{tracking_ref}"])
+        if lr and "\t" in lr:
+            parts = lr.split("\t", 1)
+            if parts[0].isdigit() and parts[1].isdigit():
+                ahead, behind = int(parts[0]), int(parts[1])
+    status["ahead"] = ahead
+    status["behind"] = behind
+
+    unpushed = []
+    if ahead > 0 and tracking_ref:
+        up_raw = _out(["log", "--format=%h · %s (%ar)", f"{tracking_ref}..HEAD", "-n", "10"])
+        if up_raw:
+            unpushed = [ln.strip() for ln in up_raw.splitlines() if ln.strip()]
+    status["unpushed_commits"] = unpushed
+
+    incoming = []
+    if behind > 0 and tracking_ref:
+        log_raw = _out(["log", "--format=%h · %an (%ar) · %s", f"HEAD..{tracking_ref}", "-n", "10"])
+        if log_raw:
+            incoming = [ln.strip() for ln in log_raw.splitlines() if ln.strip()]
+    status["incoming_commits"] = incoming
+
+    remote_branches = status.get("remote_branches") or {}
+    if remote_branches:
+        local_heads = set(_out(["for-each-ref", "--format=%(refname:short)", "refs/heads"]).splitlines())
+        rem_prefix = f"{status.get('remote_name') or 'origin'}/"
+        remote_tracked = {
+            ref[len(rem_prefix):]
+            for ref in _out(["for-each-ref", "--format=%(refname:short)", f"refs/remotes/{status.get('remote_name') or 'origin'}"]).splitlines()
+            if ref.startswith(rem_prefix) and not ref.endswith("/HEAD")
+        }
+        known_branches = local_heads | remote_tracked
+        status["new_remote_branches"] = sorted(b for b in remote_branches if b not in known_branches)
+    else:
+        status["new_remote_branches"] = []
+
+    remote_sha = status.get("remote_sha", "")
+    has_unfetched = bool(remote_sha and remote_sha != status["head_sha"] and remote_sha != status["tracking_sha"])
+    status["has_unfetched"] = has_unfetched
+    status["has_update"] = has_unfetched or behind > 0
+
+
+def _ipv4_https_get(
+    host: str,
+    path: str,
+    headers: Optional[dict] = None,
+    timeout: int = 6,
+) -> Optional[tuple]:
+    """Issue an HTTPS GET forced over IPv4 to avoid WSL2 IPv6 stall timeouts."""
+    import http.client
+    import socket
+    import ssl
+
+    class _IPv4HTTPSConnection(http.client.HTTPSConnection):
+        def connect(self):
+            infos = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)
+            last_err = None
+            sock = None
+            for family, socktype, proto, _, sockaddr in infos:
+                try:
+                    s = socket.socket(family, socktype, proto)
+                    s.settimeout(self.timeout)
+                    s.connect(sockaddr)
+                    sock = s
+                    break
+                except OSError as exc:
+                    last_err = exc
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+            if sock is None:
+                raise last_err or OSError("IPv4 connection failed")
+            ctx = ssl.create_default_context()
+            self.sock = ctx.wrap_socket(sock, server_hostname=self.host)
+
+    conn = None
+    try:
+        conn = _IPv4HTTPSConnection(host, 443, timeout=timeout)
+        conn.request("GET", path, headers=headers or {"User-Agent": "git/2.40", "Accept": "*/*"})
+        resp = conn.getresponse()
+        body = resp.read().decode("utf-8", errors="ignore")
+        return resp.status, body
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def _parse_github_slug(remote_url: str) -> Optional[str]:
+    """Extract 'owner/repo' from an HTTPS or SSH GitHub remote URL."""
+    url = (remote_url or "").strip()
+    m = re.match(r"^(?:https?://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$", url, re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def _github_ipv4_heads(remote_url: str, timeout: int = 6) -> Optional[dict]:
+    """Query all GitHub Smart HTTP branch heads over IPv4 as a fallback when WSL2 IPv6 stalls git ls-remote."""
+    m = re.match(r"^https?://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$", (remote_url or "").strip(), re.IGNORECASE)
+    if not m:
+        return None
+    res = _ipv4_https_get(
+        "github.com",
+        f"/{m.group(1)}.git/info/refs?service=git-upload-pack",
+        headers={"User-Agent": "git/2.40", "Accept": "*/*"},
+        timeout=timeout,
+    )
+    if not res or res[0] != 200:
+        return None
+    heads = {}
+    for sha, br in re.findall(r"([0-9a-f]{40})\s+refs/heads/([^\s\x00]+)", res[1]):
+        heads[br] = sha
+    return heads or None
+
+
+def _github_api_commit_summary(remote_url: str, sha: str, timeout: int = 4) -> tuple:
+    """Fetch (author, first-line commit message) from GitHub REST API for a pushed commit."""
+    slug = _parse_github_slug(remote_url)
+    if not slug or not re.fullmatch(r"[0-9a-f]{7,40}", (sha or "").lower()):
+        return "", ""
+    headers = {
+        "User-Agent": "agy-cli-git-watcher",
+        "Accept": "application/vnd.github+json",
+    }
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    res = _ipv4_https_get("api.github.com", f"/repos/{slug}/commits/{sha}", headers=headers, timeout=timeout)
+    if not res or res[0] != 200:
+        return "", ""
+    try:
+        data = json.loads(res[1])
+    except ValueError:
+        return "", ""
+    commit_info = data.get("commit") or {}
+    author_info = commit_info.get("author") or {}
+    author = (
+        author_info.get("name")
+        or (data.get("author") or {}).get("login")
+        or ""
+    ).strip()
+    msg_lines = (commit_info.get("message") or "").strip().splitlines()
+    msg = msg_lines[0].strip() if msg_lines else ""
+    if len(msg) > 80:
+        msg = msg[:77] + "..."
+    return author, msg
+
+
+def _github_ipv4_head_sha(remote_url: str, target_branch: str, timeout: int = 6) -> Optional[str]:
+    """Return SHA for a single branch via IPv4 Smart HTTP fallback."""
+    heads = _github_ipv4_heads(remote_url, timeout=timeout)
+    return heads.get(target_branch) if heads else None
+
+
+def inspect_remote_status(timeout: int = 10) -> dict:
+    """Check whether the Git remote has new commits/branches not yet fetched or merged locally."""
+    git_bin = _find_git_bin()
+    status = {
+        "is_git_repo": os.path.isdir(os.path.join(BASE_DIR, ".git")) and bool(git_bin),
+        "git_bin": git_bin or "",
+        "branch": "",
+        "detached": False,
+        "remote_name": "",
+        "remote_url": "",
+        "upstream": "",
+        "head_sha": "",
+        "tracking_sha": "",
+        "remote_sha": "",
+        "remote_branches": {},
+        "new_remote_branches": [],
+        "remote_reachable": False,
+        "error": "",
+        "ahead": 0,
+        "behind": 0,
+        "has_unfetched": False,
+        "has_update": False,
+        "dirty_count": 0,
+        "dirty_files": [],
+        "unpushed_commits": [],
+        "incoming_commits": [],
+    }
+    if not status["is_git_repo"]:
+        return status
+
+    def _out(args: list) -> str:
+        try:
+            r = _run_git(git_bin, args, timeout=10)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except Exception:
+            return ""
+
+    branch = _out(["symbolic-ref", "--short", "HEAD"])
+    if not branch:
+        status["detached"] = True
+        return status
+    status["branch"] = branch
+
+    upstream = _out(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+    if upstream and "/" in upstream:
+        status["upstream"] = upstream
+        status["remote_name"] = upstream.split("/", 1)[0]
+    else:
+        status["remote_name"] = "origin"
+    status["remote_url"] = _out(["remote", "get-url", status["remote_name"]])
+    if not status["remote_url"]:
+        return status
+
+    target_branch = upstream.split("/", 1)[1] if upstream and "/" in upstream else branch
+    try:
+        ls_res = _run_git(
+            git_bin,
+            ["ls-remote", "--heads", status["remote_name"]],
+            timeout=timeout,
+            non_interactive=True,
+        )
+        if ls_res.returncode == 0:
+            status["remote_reachable"] = True
+            for line in ls_res.stdout.splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 2 and parts[1].startswith("refs/heads/"):
+                    b_name = parts[1][len("refs/heads/"):]
+                    status["remote_branches"][b_name] = parts[0]
+            status["remote_sha"] = status["remote_branches"].get(target_branch, "")
+        else:
+            err_line = (ls_res.stderr or ls_res.stdout or "ls-remote failed").strip().splitlines()
+            status["error"] = err_line[0] if err_line else "ls-remote failed"
+    except subprocess.TimeoutExpired:
+        status["error"] = f"timeout ({timeout}s)"
+    except Exception as exc:
+        status["error"] = str(exc)
+
+    if not status["remote_reachable"]:
+        ipv4_heads = _github_ipv4_heads(status["remote_url"], timeout=6)
+        if ipv4_heads:
+            status["remote_reachable"] = True
+            status["remote_branches"] = ipv4_heads
+            status["remote_sha"] = ipv4_heads.get(target_branch, "")
+            status["error"] = ""
+
+    _refresh_ahead_behind(git_bin, status)
+    return status
+
+
+def _render_remote_update_panel(status: dict) -> None:
+    """Render concise Rich panel summarizing incoming remote commits."""
+    remote_label = status["upstream"] or f"{status['remote_name']}/{status['branch']}"
+    lines = [
+        f"[bold cyan]Nhánh hiện tại :[/] {status['branch']} ➔ [green]{remote_label}[/]",
+        f"[bold cyan]Remote URL     :[/] [dim]{status['remote_url']}[/]",
+        f"[bold cyan]Commit trên máy:[/] [yellow]{status['head_sha'][:7] or '-'}[/] | [bold cyan]Remote:[/] [green]{status['remote_sha'][:7] or status['tracking_sha'][:7] or '-'}[/]",
+    ]
+    if status["has_unfetched"]:
+        lines.append("[yellow]• Remote có commit mới chưa fetch về máy.[/]")
+    if status["behind"] > 0:
+        lines.append(f"[yellow]• Nhánh hiện tại đang chậm hơn {remote_label} {status['behind']} commit.[/]")
+    if status["ahead"] > 0:
+        lines.append(f"[magenta]• Nhánh hiện tại cũng có {status['ahead']} commit chưa push (diverged).[/]")
+    if status["new_remote_branches"]:
+        lines.append(f"[yellow]• Có nhánh mới trên remote chưa có trên máy:[/] {', '.join(status['new_remote_branches'][:8])}")
+    if status["dirty_count"] > 0:
+        lines.append(f"[red]• Cảnh báo: Đang có {status['dirty_count']} file thay đổi chưa commit trên máy.[/]")
+    if status["incoming_commits"]:
+        lines.append("\n[bold white]Commit mới từ remote:[/]")
+        for item in status["incoming_commits"][:8]:
+            lines.append(f"  [green]+[/] {item}")
+        if status["behind"] > len(status["incoming_commits"][:8]):
+            lines.append(f"  [dim]... và {status['behind'] - 8} commit khác[/]")
+
+    console.print(Panel(
+        "\n".join(lines),
+        title="[bold yellow]Phát Hiện Code Mới Trên Remote[/]",
+        border_style="yellow",
+        box=box.ROUNDED,
+    ))
+
+
+def _execute_remote_sync_action(git_bin: str, status: dict, action: str) -> bool:
+    """Execute fetch, merge, pull, or pull --rebase with safe dirty-tree handling."""
+    remote_name = status["remote_name"] or "origin"
+    target_branch = (
+        status["upstream"].split("/", 1)[1]
+        if status.get("upstream") and "/" in status["upstream"]
+        else status["branch"]
+    )
+    merge_target = status["upstream"] or f"{remote_name}/{target_branch}"
+
+    if action == "fetch":
+        with console.status(f"[bold cyan]Đang fetch từ {remote_name}...", spinner="dots"):
+            res = _run_git(git_bin, ["fetch", remote_name], timeout=60)
+        if res.returncode != 0:
+            console.print(f"[bold red]✘ git fetch thất bại:[/] {res.stderr.strip() or res.stdout.strip()}")
+            return False
+        _refresh_ahead_behind(git_bin, status)
+        console.print("[bold green]✔ Đã fetch metadata/commit mới từ remote.[/]")
+        if status["incoming_commits"]:
+            console.print("[bold white]Danh sách commit mới:[/]")
+            for item in status["incoming_commits"]:
+                console.print(f"  [green]+[/] {item}")
+            diff_stat = _run_git(git_bin, ["diff", "--stat", f"HEAD..{merge_target}"], timeout=15)
+            if diff_stat.returncode == 0 and diff_stat.stdout.strip():
+                console.print("\n[bold white]Thay đổi dự kiến:[/]")
+                console.print(f"[dim]{diff_stat.stdout.strip()}[/]")
+        return True
+
+    _refresh_ahead_behind(git_bin, status)
+    stashed = False
+    if status["dirty_count"] > 0:
+        console.print(f"[yellow]⚠ Phát hiện {status['dirty_count']} file đang sửa chưa commit trên máy.[/]")
+        console.print("  [bold yellow]1[/] : Tự động [cyan]git stash[/] ➔ đồng bộ ➔ [cyan]git stash pop[/] (khuyên dùng)")
+        console.print("  [bold yellow]2[/] : Chạy trực tiếp không stash (dừng nếu trùng file đang sửa)")
+        console.print("  [bold yellow]0[/] : Hủy thao tác đồng bộ")
+        dirty_choice = Prompt.ask("Chọn cách xử lý file đang sửa", choices=["0", "1", "2"], default="1").strip()
+        if dirty_choice == "0":
+            console.print("[yellow]Đã hủy đồng bộ.[/]")
+            return False
+        if dirty_choice == "1":
+            st_res = _run_git(git_bin, ["stash", "push", "-u", "-m", "auto-stash before remote sync"], timeout=30)
+            if st_res.returncode != 0:
+                console.print(f"[bold red]✘ git stash thất bại:[/] {st_res.stderr.strip() or st_res.stdout.strip()}")
+                return False
+            stashed = "no local changes to save" not in (st_res.stdout + st_res.stderr).lower()
+            if stashed:
+                console.print("[green]✔ Đã tạm cất thay đổi cục bộ vào stash.[/]")
+
+    old_head = status["head_sha"]
+    with console.status(f"[bold cyan]Đang thực hiện {action}...", spinner="dots"):
+        if action == "merge":
+            if status["has_unfetched"] or not status["tracking_sha"]:
+                f_res = _run_git(git_bin, ["fetch", remote_name], timeout=60)
+                if f_res.returncode != 0:
+                    console.print(f"[bold red]✘ git fetch thất bại:[/] {f_res.stderr.strip() or f_res.stdout.strip()}")
+                    if stashed:
+                        _run_git(git_bin, ["stash", "pop"], timeout=30)
+                    return False
+            sync_res = _run_git(git_bin, ["merge", merge_target], timeout=60)
+        elif action == "pull":
+            sync_res = _run_git(git_bin, ["pull", "--no-rebase", remote_name, target_branch], timeout=60)
+        elif action == "rebase":
+            sync_res = _run_git(git_bin, ["pull", "--rebase", remote_name, target_branch], timeout=60)
+        else:
+            return False
+
+    if sync_res.returncode != 0:
+        err = (sync_res.stderr or sync_res.stdout).strip()
+        console.print(f"[bold red]✘ {action} gặp lỗi/xung đột:[/]\n{err}")
+        conf_res = _run_git(git_bin, ["diff", "--name-only", "--diff-filter=U"], timeout=10)
+        has_conflicts = bool(conf_res.returncode == 0 and conf_res.stdout.strip())
+        if has_conflicts:
+            console.print("[bold yellow]Các file đang conflict:[/]")
+            for f in conf_res.stdout.splitlines():
+                console.print(f"  - {f}")
+            abort_cmd = "git rebase --abort" if action == "rebase" else "git merge --abort"
+            console.print(f"[dim]Gợi ý: giải quyết conflict rồi commit, hoặc chạy '{abort_cmd}' để hoàn tác.[/]")
+        git_dir = os.path.join(BASE_DIR, ".git")
+        in_progress = any(os.path.exists(os.path.join(git_dir, marker)) for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
+        if stashed:
+            if not has_conflicts and not in_progress:
+                pop_res = _run_git(git_bin, ["stash", "pop"], timeout=30)
+                if pop_res.returncode == 0:
+                    console.print("[green]✔ Đã tự động khôi phục các thay đổi cục bộ từ stash.[/]")
+                else:
+                    console.print("[yellow]Lưu ý: thay đổi cục bộ của bạn vẫn an toàn trong 'git stash list'.[/]")
+            else:
+                console.print("[yellow]Lưu ý: thay đổi cục bộ của bạn vẫn an toàn trong 'git stash list'.[/]")
+        return False
+
+    if stashed:
+        pop_res = _run_git(git_bin, ["stash", "pop"], timeout=30)
+        if pop_res.returncode == 0:
+            console.print("[green]✔ Đã khôi phục các thay đổi cục bộ từ stash.[/]")
+        else:
+            console.print(
+                f"[yellow]⚠ Đã đồng bộ code remote nhưng git stash pop bị xung đột:[/]\n"
+                f"{pop_res.stderr.strip() or pop_res.stdout.strip()}\n"
+                f"[dim]Kiểm tra 'git status' để xử lý (stash vẫn được giữ lại).[/]"
+            )
+
+    _refresh_ahead_behind(git_bin, status)
+    new_head = status["head_sha"]
+    if new_head and new_head != old_head:
+        last_log = _run_git(git_bin, ["log", "-1", "--format=%h · %an · %s"], timeout=5)
+        console.print(f"[bold green]✔ Đồng bộ thành công![/] Commit hiện tại: [cyan]{last_log.stdout.strip()}[/]")
+        diff_res = _run_git(git_bin, ["diff", "--stat", f"{old_head}..{new_head}"], timeout=15)
+        if diff_res.returncode == 0 and diff_res.stdout.strip():
+            console.print(f"[dim]{diff_res.stdout.strip()}[/]")
+        py_chk = _run_git(git_bin, ["diff", "--name-only", f"{old_head}..{new_head}"], timeout=10)
+        if any(line.strip().endswith(".py") for line in py_chk.stdout.splitlines()):
+            console.print("[yellow]ℹ Có file Python (.py) vừa được cập nhật — nên thoát ('exit') và mở lại CLI để chạy bản mới nhất.[/]")
+    else:
+        console.print("[bold green]✔ Mã nguồn đã được đồng bộ với remote.[/]")
+    return True
+
+
+def check_remote_updates(
+    interactive: bool = True,
+    show_uptodate: bool = True,
+    timeout: int = 10,
+    allow_manual_fetch_fallback: bool = False,
+) -> dict:
+    """Inspect remote for newer commits on startup/demand and let the user fetch, merge, or pull."""
+    with console.status("[dim]Đang kiểm tra code mới trên remote...[/]", spinner="dots"):
+        status = inspect_remote_status(timeout=timeout)
+    if not status["is_git_repo"] or status["detached"] or not status["remote_url"]:
+        return status
+
+    remote_label = status["upstream"] or f"{status['remote_name']}/{status['branch']}"
+    if not status["remote_reachable"] and not status["has_update"]:
+        if show_uptodate:
+            reason = f" ({status['error']})" if status["error"] else ""
+            console.print(f"[dim]⚠ Không kiểm tra được remote {remote_label}{reason} — gõ 'remote' để thử lại.[/]")
+        if allow_manual_fetch_fallback and interactive:
+            if Confirm.ask(f"Bạn có muốn thử chạy trực tiếp 'git fetch {status['remote_name']}' (hỗ trợ nhập/xác thực credential)?", default=False):
+                _execute_remote_sync_action(status["git_bin"], status, "fetch")
+                if status["has_update"]:
+                    pass
+                else:
+                    return status
+            else:
+                return status
+        else:
+            return status
+
+    if not status["has_update"]:
+        if show_uptodate:
+            if status["ahead"] > 0:
+                console.print(f"[cyan]ℹ Remote ({remote_label}) không có commit mới (máy đang có {status['ahead']} commit chưa push).[/]")
+            else:
+                console.print(f"[green]✔ Remote ({remote_label}) không có code mới — đang ở phiên bản mới nhất.[/]")
+            if status["new_remote_branches"]:
+                console.print(f"[yellow]ℹ Phát hiện nhánh mới trên remote:[/] {', '.join(status['new_remote_branches'][:8])} [dim](gõ 'remote' hoặc 'sync' để xem)[/]")
+            if status["dirty_count"] > 0:
+                console.print(f"[yellow]📤 Trên máy đang có {status['dirty_count']} file thay đổi chưa push[/] [cyan](gõ '11' / 'sync' để kiểm tra remote & đẩy lên)[/]:")
+                for f_line in status["dirty_files"][:10]:
+                    console.print(f"    [dim]• {f_line}[/]")
+                if status["dirty_count"] > 10:
+                    console.print(f"    [dim]... và {status['dirty_count'] - 10} file khác[/]")
+        return status
+
+    if not interactive:
+        _render_remote_update_panel(status)
+        return status
+
+    git_bin = status["git_bin"]
+    while status["has_update"]:
+        _render_remote_update_panel(status)
+        console.print("[bold cyan]Tùy chọn đồng bộ với remote:[/]")
+        console.print("  [bold yellow]1[/] : [bold white]Fetch[/]         ([dim]git fetch — tải thông tin commit mới về xem trước, chưa đổi code[/])")
+        console.print("  [bold yellow]2[/] : [bold white]Merge[/]         ([dim]git fetch + git merge — gộp thay đổi remote vào nhánh hiện tại[/])")
+        console.print("  [bold yellow]3[/] : [bold white]Pull[/]          ([dim]git pull --no-rebase — tải và gộp trực tiếp về máy[/])")
+        console.print("  [bold yellow]4[/] : [bold white]Pull --rebase[/] ([dim]git pull --rebase — đặt commit local lên trên commit remote[/])")
+        console.print("  [bold yellow]0[/] : [bold white]Bỏ qua[/]        ([dim]giữ nguyên code hiện tại[/])")
+
+        choice = Prompt.ask("Chọn thao tác đồng bộ", choices=["0", "1", "2", "3", "4"], default="0").strip()
+        if choice == "0":
+            console.print("[dim]Đã bỏ qua cập nhật remote.[/]")
+            break
+        if choice == "1":
+            _execute_remote_sync_action(git_bin, status, "fetch")
+            if not status["has_update"]:
+                console.print("[bold green]✔ Đã fetch xong — nhánh hiện tại đã khớp với remote.[/]")
+                break
+            continue
+        action_map = {"2": "merge", "3": "pull", "4": "rebase"}
+        if _execute_remote_sync_action(git_bin, status, action_map[choice]):
+            break
+    return status
+
+
+def cmd_remote():
+    """Manually check remote for updates and fetch/merge/pull."""
+    render_header()
+    console.print(Rule("[bold cyan]Kiểm Tra & Đồng Bộ Code Mới Từ Remote[/]", align="left", style="cyan"))
+    check_remote_updates(interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
+
+
+def _poll_remote_snapshot(timeout: int = 6) -> dict:
+    """Fast background-safe poll of remote branch heads without scanning working-tree dirty files."""
+    git_bin = _find_git_bin()
+    snap = {
+        "valid": False,
+        "branch": "",
+        "remote_name": "origin",
+        "remote_url": "",
+        "remote_label": "",
+        "head_sha": "",
+        "tracking_sha": "",
+        "remote_sha": "",
+        "remote_branches": {},
+        "new_remote_branches": [],
+        "remote_reachable": False,
+        "has_unfetched": False,
+    }
+    if not git_bin or not os.path.isdir(os.path.join(BASE_DIR, ".git")):
+        return snap
+
+    def _out(args: List[str]) -> str:
+        try:
+            r = _run_git(git_bin, args, timeout=5)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except Exception:
+            return ""
+
+    branch = _out(["symbolic-ref", "--short", "HEAD"])
+    if not branch:
+        return snap
+    upstream = _out(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+    remote_name = upstream.split("/", 1)[0] if upstream and "/" in upstream else "origin"
+    target_branch = upstream.split("/", 1)[1] if upstream and "/" in upstream else branch
+    remote_url = _out(["remote", "get-url", remote_name])
+    if not remote_url:
+        return snap
+
+    snap["valid"] = True
+    snap["branch"] = branch
+    snap["remote_name"] = remote_name
+    snap["remote_url"] = remote_url
+    snap["remote_label"] = upstream or f"{remote_name}/{target_branch}"
+    snap["head_sha"] = _out(["rev-parse", "HEAD"])
+    snap["tracking_sha"] = _out(["rev-parse", "@{u}"]) if upstream else _out(["rev-parse", f"refs/remotes/{remote_name}/{target_branch}"])
+
+    remote_branches = {}
+    try:
+        ls_res = _run_git(git_bin, ["ls-remote", "--heads", remote_name], timeout=timeout, non_interactive=True)
+        if ls_res.returncode == 0:
+            snap["remote_reachable"] = True
+            for line in ls_res.stdout.splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 2 and parts[1].startswith("refs/heads/"):
+                    remote_branches[parts[1][len("refs/heads/"):]] = parts[0]
+    except Exception:
+        pass
+
+    if not snap["remote_reachable"]:
+        ipv4_heads = _github_ipv4_heads(remote_url, timeout=min(timeout, 6))
+        if ipv4_heads:
+            snap["remote_reachable"] = True
+            remote_branches = ipv4_heads
+
+    if snap["remote_reachable"]:
+        snap["remote_branches"] = remote_branches
+        snap["remote_sha"] = remote_branches.get(target_branch, "")
+        local_heads = set(_out(["for-each-ref", "--format=%(refname:short)", "refs/heads"]).splitlines())
+        rem_prefix = f"{remote_name}/"
+        remote_tracked = {
+            ref[len(rem_prefix):]
+            for ref in _out(["for-each-ref", "--format=%(refname:short)", f"refs/remotes/{remote_name}"]).splitlines()
+            if ref.startswith(rem_prefix) and not ref.endswith("/HEAD")
+        }
+        known_branches = local_heads | remote_tracked
+        snap["new_remote_branches"] = sorted(b for b in remote_branches if b not in known_branches)
+        rsha = snap["remote_sha"]
+        snap["has_unfetched"] = bool(rsha and rsha != snap["head_sha"] and rsha != snap["tracking_sha"])
+    return snap
+
+
+def _render_realtime_remote_notice(event: dict) -> None:
+    """Render a compact Rich notification panel when a new remote push is detected."""
+    title_text = f"🔔 Remote Có Cập Nhật Mới ({event['time']})"
+    lines = [
+        f"[bold cyan]Nhánh       :[/] {event['branch']} ➔ [green]{event['remote_label']}[/]",
+    ]
+    if event.get("has_unfetched") and event.get("remote_sha"):
+        sha_line = f"[yellow]{event.get('head_sha', '')[:7] or '-'}[/] ➔ [bold green]{event['remote_sha'][:7]}[/]"
+        if event.get("author") or event.get("message"):
+            meta_parts = [p for p in (event.get("author", ""), event.get("message", "")) if p]
+            sha_line += f" [white]({' · '.join(meta_parts)})[/]"
+        lines.append(f"[bold cyan]Commit mới  :[/] {sha_line}")
+    if event.get("new_branches"):
+        lines.append(f"[bold cyan]Nhánh mới   :[/] [yellow]{', '.join(event['new_branches'][:6])}[/]")
+    lines.append("[dim]Gõ [bold cyan]remote[/] để xem chi tiết & Fetch / Merge / Pull.[/]")
+
+    console.print(Panel(
+        "\n".join(lines),
+        title=f"[bold yellow]{title_text}[/]",
+        border_style="bright_yellow",
+        box=box.ROUNDED,
+    ))
+    try:
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+    except OSError:
+        pass
+
+
+class RemoteUpdateWatcher:
+    """Background daemon watcher for remote Git pushes with idle/busy state-aware CLI notices."""
+
+    def __init__(self, interval: float = 20.0, initial_status: Optional[dict] = None) -> None:
+        self.interval = max(5.0, float(interval))
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._idle = False
+        self._live_print_ready = False
+        self._paused = False
+        self._last_sig: Optional[tuple] = None
+        self._pending_events: List[dict] = []
+        if initial_status:
+            self.set_baseline(initial_status)
+
+    @staticmethod
+    def _sig_from_status(status: dict) -> tuple:
+        return (
+            status.get("branch", ""),
+            status.get("remote_sha", ""),
+            tuple(sorted(status.get("new_remote_branches") or [])),
+        )
+
+    def set_baseline(self, status: dict) -> None:
+        if not status:
+            return
+        with self._lock:
+            self._last_sig = self._sig_from_status(status)
+            rsha = status.get("remote_sha", "")
+            head = status.get("head_sha", "")
+            tracking = status.get("tracking_sha", "")
+            if not status.get("has_unfetched") and not status.get("new_remote_branches"):
+                self._pending_events.clear()
+            elif rsha and (rsha == head or rsha == tracking):
+                self._pending_events = [e for e in self._pending_events if e.get("new_branches")]
+
+    def refresh_baseline(self) -> None:
+        snap = _poll_remote_snapshot(timeout=6)
+        if snap.get("valid"):
+            self.set_baseline(snap)
+
+    @property
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive() and not self._paused
+
+    def set_paused(self, paused: bool) -> None:
+        with self._lock:
+            self._paused = paused
+        self._wake_event.set()
+
+    def set_interval(self, seconds: float) -> None:
+        self.interval = max(5.0, float(seconds))
+        self._wake_event.set()
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._wake_event.clear()
+        self._thread = threading.Thread(target=self._run_loop, name="remote-git-watcher", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        self._wake_event.set()
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=1.5)
+
+    def check_now(self) -> Optional[dict]:
+        return self._poll_once()
+
+    def flush_pending(self) -> int:
+        with self._lock:
+            if not self._pending_events:
+                return 0
+            events = [self._pending_events[-1]]
+            self._pending_events.clear()
+        for ev in events:
+            _render_realtime_remote_notice(ev)
+        return len(events)
+
+    @contextlib.contextmanager
+    def idle_prompt(self, live_print_ready: bool = False):
+        with self._lock:
+            self._idle = True
+            self._live_print_ready = live_print_ready
+            flushed_now = [self._pending_events[-1]] if self._pending_events else []
+            self._pending_events.clear()
+        for ev in flushed_now:
+            _render_realtime_remote_notice(ev)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._idle = False
+                self._live_print_ready = False
+
+    def _poll_once(self) -> Optional[dict]:
+        snap = _poll_remote_snapshot(timeout=6)
+        if not snap.get("valid") or not snap.get("remote_reachable"):
+            return None
+
+        sig = self._sig_from_status(snap)
+        with self._lock:
+            prev_sig = self._last_sig
+            if sig == prev_sig:
+                return None
+            self._last_sig = sig
+            prev_branches = set(prev_sig[2]) if prev_sig and len(prev_sig) >= 3 else set()
+
+        new_branches = [b for b in snap["new_remote_branches"] if b not in prev_branches]
+        has_unfetched = bool(snap["has_unfetched"])
+        if not has_unfetched and not new_branches:
+            return None
+
+        author, message = ("", "")
+        if has_unfetched and snap["remote_sha"]:
+            author, message = _github_api_commit_summary(snap["remote_url"], snap["remote_sha"], timeout=4)
+
+        event = {
+            "time": datetime.now().strftime("%H:%M:%S"),
+            "branch": snap["branch"],
+            "remote_label": snap["remote_label"],
+            "head_sha": snap["head_sha"],
+            "remote_sha": snap["remote_sha"],
+            "has_unfetched": has_unfetched,
+            "new_branches": new_branches,
+            "author": author,
+            "message": message,
+        }
+        with self._lock:
+            can_live_print = self._idle and self._live_print_ready
+            if not can_live_print:
+                self._pending_events.append(event)
+        if can_live_print:
+            _render_realtime_remote_notice(event)
+        return event
+
+    def _run_loop(self) -> None:
+        while not self._stop_event.is_set():
+            self._wake_event.wait(timeout=self.interval)
+            self._wake_event.clear()
+            if self._stop_event.is_set():
+                break
+            with self._lock:
+                paused = self._paused
+            if paused:
+                continue
+            try:
+                self._poll_once()
+            except Exception:
+                pass
+
+
+def _create_prompt_session():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return None
+    try:
+        from prompt_toolkit import PromptSession
+        return PromptSession()
+    except ImportError:
+        return None
+
+
+def _prompt_with_remote_watcher(
+    watcher: Optional[RemoteUpdateWatcher],
+    session,
+    pt_html_prompt: str,
+    rich_prompt: str,
+) -> str:
+    if watcher is not None:
+        watcher.flush_pending()
+
+    if session is not None:
+        try:
+            from prompt_toolkit.formatted_text import HTML
+            from prompt_toolkit.patch_stdout import patch_stdout
+
+            print()
+            with patch_stdout(raw=True):
+                ctx = watcher.idle_prompt(live_print_ready=True) if watcher is not None else contextlib.nullcontext()
+                with ctx:
+                    return session.prompt(HTML(pt_html_prompt)).strip()
+        except ImportError:
+            pass
+
+    ctx = watcher.idle_prompt(live_print_ready=False) if watcher is not None else contextlib.nullcontext()
+    with ctx:
+        val = Prompt.ask(rich_prompt).strip()
+    if watcher is not None:
+        watcher.flush_pending()
+    return val
+
+
+def _handle_watch_command(watcher: Optional[RemoteUpdateWatcher], arg: str, has_prompt_toolkit: bool) -> None:
+    if watcher is None:
+        console.print("[yellow]Remote watcher chưa được khởi tạo.[/]")
+        return
+    sub = (arg or "").strip().lower()
+    if not sub or sub == "status":
+        mode = "tức thì (prompt_toolkit)" if has_prompt_toolkit else "khi nhấn Enter / xong lệnh (chưa cài prompt_toolkit)"
+        state = "[green]ĐANG BẬT[/]" if watcher.is_running else "[yellow]TẠM DỪNG[/]"
+        console.print(f"🔔 Remote Watcher: {state} | Chu kỳ: [cyan]{int(watcher.interval)}s[/] | Hiển thị: [dim]{mode}[/]")
+        console.print("   [dim]Lệnh nhanh: 'watch now' (kiểm tra ngay), 'watch on/off', 'watch <giây>' (vd: watch 15)[/]")
+        return
+    if sub in ("off", "pause", "stop"):
+        watcher.set_paused(True)
+        console.print("[yellow]⏸ Đã tạm dừng kiểm tra remote ngầm (gõ 'watch on' để bật lại).[/]")
+    elif sub in ("on", "resume", "start"):
+        watcher.set_paused(False)
+        console.print(f"[green]▶ Đã bật lại kiểm tra remote ngầm (mỗi {int(watcher.interval)}s).[/]")
+    elif sub in ("now", "check", "refresh"):
+        with console.status("[dim]Đang kiểm tra remote...[/]", spinner="dots"):
+            ev = watcher.check_now()
+        if ev:
+            watcher.flush_pending()
+        else:
+            console.print("[green]✔ Chưa phát hiện commit mới nào trên remote.[/]")
+    elif sub.isdigit():
+        secs = max(5, int(sub))
+        watcher.set_interval(secs)
+        watcher.set_paused(False)
+        console.print(f"[green]✔ Đã đặt chu kỳ kiểm tra remote ngầm: mỗi {secs} giây.[/]")
+    else:
+        console.print("[dim]Cú pháp: watch [status | now | on | off | <giây>][/]")
+
+
+# (import_name, pip_spec, description, required)
+DEPENDENCY_SPECS = (
+    ("rich", "rich>=13.0.0", "Hiển thị giao diện CLI, bảng & màu", True),
+    ("requests", "requests>=2.28.0", "Gọi API LLM & kiểm tra kết nối mạng", True),
+    ("numpy", "numpy>=1.24.0", "Tính toán vector khoảng cách ở Stage 4", True),
+    ("pandas", "pandas>=2.0.0", "Xử lý bảng CSV & xuất báo cáo tổng hợp", True),
+    ("matplotlib", "matplotlib>=3.7.0", "Vẽ biểu đồ Radar & Divergence comparison", True),
+    ("kaggle", "kaggle>=1.6.0", "Đẩy/kéo job huấn luyện trên Kaggle Cloud", True),
+    ("six", "six>=1.16.0", "Thư viện phụ trợ của Kaggle CLI", True),
+    ("tqdm", "tqdm>=4.65.0", "Thanh tiến trình xử lý", True),
+    ("r2pipe", "r2pipe>=1.9.0", "Phân tích chỉ số binary Radare2 Stage 3 (WSL/Linux)", os.name != "nt"),
+    ("prompt_toolkit", "prompt_toolkit>=3.0.0", "Bật thông báo remote realtime tức thì ngay khi chờ lệnh", False),
+)
+
+
+def _installed_pkg_version(pip_spec: str) -> str:
+    pkg_name = pip_spec.split(">=", 1)[0].split("==", 1)[0].split("<", 1)[0].strip()
+    try:
+        return importlib.metadata.version(pkg_name)
+    except Exception:
+        return "installed"
+
+
+def inspect_dependencies() -> dict:
+    """Check Python package specs and system tools without importing heavy libraries."""
+    installed = []
+    missing_required = []
+    missing_optional = []
+    for mod_name, pip_spec, desc, required in DEPENDENCY_SPECS:
+        spec = importlib.util.find_spec(mod_name)
+        item = {
+            "module": mod_name,
+            "pip_spec": pip_spec,
+            "desc": desc,
+            "required": required,
+            "version": _installed_pkg_version(pip_spec) if spec is not None else "",
+        }
+        if spec is not None:
+            installed.append(item)
+        elif required:
+            missing_required.append(item)
+        else:
+            missing_optional.append(item)
+
+    tools_ok = []
+    missing_tools = []
+    git_ok = bool(_find_git_bin())
+    (tools_ok if git_ok else missing_tools).append({"name": "git", "desc": "Kiểm tra remote & đồng bộ GitHub", "required": True})
+    if os.name != "nt":
+        for tool_bin, desc in (
+            ("gcc", "Biên dịch kiểm thử Stage 2 (validate)"),
+            ("r2", "Radare2 phân tích chỉ số Stage 3 (analyze)"),
+            ("strace", "Theo dõi syscall Stage 3 (analyze)"),
+        ):
+            t_item = {"name": tool_bin, "desc": desc, "required": False}
+            (tools_ok if shutil.which(tool_bin) else missing_tools).append(t_item)
+
+    return {
+        "python": sys.executable,
+        "installed": installed,
+        "missing_required": missing_required,
+        "missing_optional": missing_optional,
+        "tools_ok": tools_ok,
+        "missing_tools": missing_tools,
+        "has_missing_pip": bool(missing_required or missing_optional),
+        "has_any_issue": bool(missing_required or missing_optional or missing_tools),
+    }
+
+
+def _install_pip_packages(pip_specs: List[str]) -> bool:
+    if not pip_specs:
+        return True
+    cmd = [sys.executable, "-m", "pip", "install", *pip_specs]
+    console.print(f"[dim]Đang chạy: {' '.join(cmd)}[/]")
+    try:
+        res = subprocess.run(cmd, cwd=BASE_DIR, check=False)
+    except OSError as exc:
+        console.print(f"[bold red]✘ Không thể khởi chạy pip:[/] {exc}")
+        return False
+    importlib.invalidate_caches()
+    if res.returncode == 0:
+        console.print("[bold green]✔ Đã cài đặt xong các gói Python còn thiếu![/]")
+        return True
+    console.print(f"[bold red]✘ pip install kết thúc với mã lỗi {res.returncode}.[/] [dim]Bạn có thể chạy thủ công ngoài terminal.[/]")
+    return False
+
+
+def check_and_offer_dependencies(
+    startup: bool = True,
+    interactive: bool = True,
+    always_show: bool = False,
+) -> dict:
+    """Detect missing dependencies and offer inline Option-1 pip installation."""
+    report = inspect_dependencies()
+    if startup and not always_show and not report["has_any_issue"]:
+        return report
+
+    missing_all = report["missing_required"] + report["missing_optional"]
+    pip_specs = [m["pip_spec"] for m in missing_all]
+    req_path = os.path.join(BASE_DIR, "requirements.txt")
+    cmd_hint = (
+        f'"{report["python"]}" -m pip install ' + " ".join(pip_specs)
+        if pip_specs
+        else (f'"{report["python"]}" -m pip install -r "{req_path}"' if os.path.exists(req_path) else "")
+    )
+
+    tbl = Table(box=box.ROUNDED, header_style="bold cyan", expand=False)
+    tbl.add_column("Thành phần", style="bold white")
+    tbl.add_column("Mức độ", justify="center")
+    tbl.add_column("Trạng thái", justify="center")
+    tbl.add_column("Công dụng", style="dim")
+
+    if always_show:
+        for item in report["installed"]:
+            lvl = "[cyan]Bắt buộc[/]" if item["required"] else "[dim]Tùy chọn[/]"
+            tbl.add_row(item["pip_spec"], lvl, f"[green]✔ {item['version']}[/]", item["desc"])
+        for tool in report["tools_ok"]:
+            lvl = "[cyan]Hệ thống[/]" if tool["required"] else "[dim]Stage Tool[/]"
+            tbl.add_row(tool["name"], lvl, "[green]✔ Sẵn sàng[/]", tool["desc"])
+    for item in report["missing_required"]:
+        tbl.add_row(item["pip_spec"], "[bold red]Bắt buộc[/]", "[bold red]✘ Chưa cài[/]", item["desc"])
+    for item in report["missing_optional"]:
+        tbl.add_row(item["pip_spec"], "[yellow]Tùy chọn[/]", "[yellow]⚠ Chưa cài[/]", item["desc"])
+    for tool in report["missing_tools"]:
+        lvl = "[bold red]Hệ thống[/]" if tool["required"] else "[yellow]Stage Tool[/]"
+        st_lbl = "[bold red]✘ Thiếu[/]" if tool["required"] else "[yellow]⚠ Chưa cài[/]"
+        tbl.add_row(tool["name"], lvl, st_lbl, tool["desc"])
+
+    panel_title = "[bold yellow]⚠ Phát Hiện Thư Viện / Công Cụ Còn Thiếu[/]" if report["has_any_issue"] else "[bold green]✔ Môi Trường Python & Công Cụ Đầy Đủ[/]"
+    border = "yellow" if report["has_any_issue"] else "green"
+    console.print(Panel(tbl, title=panel_title, border_style=border, box=box.ROUNDED))
+    console.print(f"[dim]Python đang dùng:[/] [cyan]{report['python']}[/]")
+    if pip_specs:
+        console.print(f"[bold cyan]Gợi ý cài nhanh:[/] [white]{cmd_hint}[/]")
+
+    if not pip_specs or not interactive:
+        return report
+    if startup and not sys.stdin.isatty():
+        return report
+
+    try:
+        do_install = Confirm.ask(
+            f"Cài đặt tự động {len(pip_specs)} gói Python còn thiếu vào môi trường hiện tại ngay bây giờ?",
+            default=False,
+        )
+    except (EOFError, KeyboardInterrupt):
+        do_install = False
+    if do_install:
+        if _install_pip_packages(pip_specs):
+            report = inspect_dependencies()
+    elif startup:
+        console.print("[dim]Đã bỏ qua — CLI vẫn chạy bình thường (gõ 'deps' bất cứ lúc nào để cài sau).[/]")
+    return report
+
+
+def cmd_deps():
+    """Inspect environment packages/tools and install missing pip dependencies."""
+    render_header()
+    console.print(Rule("[bold cyan]Kiểm Tra Thư Viện & Công Cụ Môi Trường[/]", align="left", style="cyan"))
+    check_and_offer_dependencies(startup=False, interactive=sys.stdin.isatty(), always_show=True)
 
 
 def get_kaggle_cmd() -> list:
@@ -672,9 +1883,19 @@ def cmd_status():
             info_table.add_row("Git Commit Identity", f"[bold green]✔ {id_str}[/]{gh_tag}")
         if git_id["last_hash"]:
             last_email_tag = f"<{git_id['last_author_email']}>" if git_id["last_author_email"] else ""
+            git_bin_st = git_id.get("git_bin")
+            dirty_tag = ""
+            if git_bin_st:
+                st_p = _run_git(git_bin_st, ["status", "--porcelain"], timeout=5)
+                d_cnt = len([ln for ln in st_p.stdout.splitlines() if ln.strip()]) if st_p.returncode == 0 else 0
+                up_p = _run_git(git_bin_st, ["rev-list", "--count", "@{u}..HEAD"], timeout=5)
+                u_cnt = int(up_p.stdout.strip()) if up_p.returncode == 0 and up_p.stdout.strip().isdigit() else 0
+                dirty_tag = f" [yellow]({d_cnt} dirty)[/]" if d_cnt else " [green](sạch)[/]"
+                if u_cnt:
+                    dirty_tag += f" [magenta]({u_cnt} chưa push)[/]"
             info_table.add_row(
                 "Last Git Commit",
-                f"[cyan]{git_id['last_hash']}[/] · [white]{git_id['last_author_name']}[/] [dim]{last_email_tag}[/] — [dim]{git_id['last_subject'][:52]}[/]",
+                f"[cyan]{git_id['last_hash']}[/] · [white]{git_id['last_author_name']}[/] [dim]{last_email_tag}[/] — [dim]{git_id['last_subject'][:52]}[/]{dirty_tag}",
             )
 
     # Toolchain readiness check (WSL/Linux vs Windows)
@@ -808,7 +2029,10 @@ def cmd_status():
     )
 
     # Phase 4: Evaluation & Reporting
-    if has_summary and eval_rows:
+    stale_s4_reason = _check_stage4_staleness()
+    if stale_s4_reason:
+        st4 = "[bold yellow]↻ STALE (CHẠY LẠI)[/]"
+    elif has_summary and eval_rows:
         st4 = f"[bold green]READY ({len(eval_rows)} rows)[/]"
     elif has_summary or dist_rows or yara_rows:
         st4 = "[yellow]PARTIAL[/]"
@@ -816,12 +2040,19 @@ def cmd_status():
         st4 = "[yellow]PENDING[/]"
     pipe_table.add_row(
         "4  · evaluate (Report)",
-        "Euclidean, Charts & YARA (S/OR)",
+        "Euclidean, Charts & Dynamic YARA",
         "FINAL_SUMMARY.md + CSVs",
         st4
     )
 
     console.print(Panel(pipe_table, title="[bold]Current Research Pipeline (Coppolino et al., KBS 2026)[/]", box=box.ROUNDED, border_style="cyan"))
+    if stale_s4_reason:
+        console.print(Panel(
+            f"[bold yellow]⚠ Phát hiện thay đổi sau lần chạy Stage 4 cuối:[/] [white]{stale_s4_reason}[/]\n"
+            f"[dim]Gợi ý: Chạy [bold cyan]6 (evaluate)[/], [bold cyan]r (resume)[/], hoặc [bold cyan]python run_pipeline.py --step evaluate --batch[/] để tạo kết quả mới (lưu thư mục riêng theo timestamp).[/]",
+            border_style="yellow",
+            box=box.ROUNDED,
+        ))
     console.print(
         f"[dim]Binaries on disk ([bold white]{n_bin}[/]): "
         f"ORIGINAL=[cyan]{n_orig}[/] | LLM_SRC=[cyan]{n_llmsrc_bin}[/] | BIN_LLM=[cyan]{n_binllm_bin}[/] | "
@@ -1954,7 +3185,10 @@ def _inspect_pipeline_progress() -> dict:
         st3, det3 = "not_run", "Chờ Stage 2"
 
     # Stage 4
-    if has_summary and eval_rows:
+    stale_s4_reason = _check_stage4_staleness()
+    if has_summary and eval_rows and stale_s4_reason:
+        st4, det4 = "stale", stale_s4_reason
+    elif has_summary and eval_rows:
         st4, det4 = "done", f"FINAL_SUMMARY.md ({len(eval_rows)} rows)"
     elif dist_rows or yara_rows or eval_rows or has_summary:
         st4, det4 = "partial", "Dở dang một phần report/CSV"
@@ -1994,9 +3228,13 @@ def _inspect_pipeline_progress() -> dict:
     elif st3 in ("partial", "pending"):
         resume_target = "stage_3"
         resume_reason = f"Stage 2 đã xong nhưng Stage 3 (analyze) chưa hoàn tất: {det3}."
-    elif st4 in ("partial", "pending"):
+    elif st4 in ("stale", "partial", "pending"):
         resume_target = "stage_4"
-        resume_reason = f"Stage 3 đã xong nhưng Stage 4 (evaluate) chưa hoàn tất: {det4}."
+        resume_reason = (
+            f"Phát hiện thay đổi sau lần chạy Stage 4 cuối ({det4}). Khuyến nghị chạy lại Stage 4 (evaluate)."
+            if st4 == "stale"
+            else f"Stage 3 đã xong nhưng Stage 4 (evaluate) chưa hoàn tất: {det4}."
+        )
     elif st4 == "done":
         resume_target = "complete"
         resume_reason = "Toàn bộ các giai đoạn đã có kết quả tới Phase 4 (evaluate)."
@@ -2030,6 +3268,7 @@ def cmd_resume(allow_pipeline_continue: bool = True) -> bool:
     # Render Pipeline Progress & Interruption Diagnostic Table
     st_badges = {
         "done": "[bold green]✔ DONE[/]",
+        "stale": "[bold yellow]↻ STALE[/]",
         "awaiting_pull": "[bold yellow]☁ AWAITING PULL[/]",
         "interrupted": "[bold red]⏸ INTERRUPTED[/]",
         "partial": "[bold yellow]◐ PARTIAL[/]",
@@ -2797,18 +4036,30 @@ def cmd_evaluate(auto_confirm: bool = False):
         return
 
     update_pipeline_state("4", "in_progress")
-    date_str = datetime.now().strftime("%Y-%m-%d")
-    date_res_dir = os.path.join(RESULTS_DIR, date_str)
+    run_ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    date_res_dir = os.path.join(RESULTS_DIR, run_ts)
+    suffix = 1
+    while os.path.exists(date_res_dir):
+        date_res_dir = os.path.join(RESULTS_DIR, f"{run_ts}_{suffix}")
+        suffix += 1
     os.makedirs(date_res_dir, exist_ok=True)
+    archive_name = os.path.basename(date_res_dir)
 
     dist_csv = os.path.join(RESULTS_DIR, "distance_matrix.csv")
     summary_md = os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md")
 
     compute_distances(metrics_csv, dist_csv, date_res_dir=date_res_dir)
-    evaluate_yara(BINARIES_DIR, RESULTS_DIR, date_str=date_str)
+    evaluate_yara(BINARIES_DIR, RESULTS_DIR, date_str=archive_name, date_res_dir=date_res_dir)
     generate_charts(RESULTS_DIR, date_res_dir=date_res_dir)
     merged_df = generate_summary(RESULTS_DIR, summary_md, date_res_dir=date_res_dir)
-    update_pipeline_state("4", "done")
+    update_pipeline_state(
+        "4",
+        "done",
+        extra={
+            "stage4_code_sha": _compute_stage4_code_hash(),
+            "last_stage4_archive": archive_name,
+        },
+    )
 
     if merged_df is not None and not merged_df.empty:
         tbl = Table(box=box.ROUNDED, title="[bold cyan]Consolidated Empirical Metrics Overview[/]", show_lines=False)
@@ -2850,8 +4101,9 @@ def cmd_evaluate(auto_confirm: bool = False):
         console.print(tbl)
 
     console.print(f"\n[bold green]✔ Final research summary generated successfully![/]")
-    console.print(f"[bold yellow]➔ Report Path:[/] [cyan]{summary_md}[/]")
-    console.print(f"[bold yellow]➔ Master CSV:[/]  [cyan]{os.path.join(RESULTS_DIR, 'consolidated_evaluation.csv')}[/]\n")
+    console.print(f"[bold yellow]➔ Report Path:[/]      [cyan]{summary_md}[/]")
+    console.print(f"[bold yellow]➔ Master CSV:[/]       [cyan]{os.path.join(RESULTS_DIR, 'consolidated_evaluation.csv')}[/]")
+    console.print(f"[bold yellow]➔ Archive Snapshot:[/] [cyan]{date_res_dir}[/]\n")
     _sync_github_repo(reason="stage 4 pipeline evaluation complete")
 
 
@@ -2952,7 +4204,10 @@ def cmd_report():
         cov_tbl.add_row("3b · strace 3-gram Syscall", "[yellow]○ CHƯA CHẠY[/]", "[dim]Chưa có syscall_traces.csv — chạy lệnh '5' (analyze)[/]")
 
     # 4 Evaluation
-    if not df_d.empty and not df_y.empty and os.path.exists(summary_md):
+    stale_s4_reason = _check_stage4_staleness()
+    if not df_d.empty and not df_y.empty and os.path.exists(summary_md) and stale_s4_reason:
+        cov_tbl.add_row("4  · Evaluation & Charts", "[bold yellow]↻ STALE (CŨ)[/]", f"{stale_s4_reason} — chạy lại '6' (evaluate)")
+    elif not df_d.empty and not df_y.empty and os.path.exists(summary_md):
         cov_tbl.add_row("4  · Evaluation & Charts", "[bold green]✔ ĐÃ CHẠY[/]", f"distance_matrix + yara_detection + {len(png_files)} PNG + FINAL_SUMMARY.md")
     elif not df_d.empty or not df_y.empty or os.path.exists(summary_md):
         cov_tbl.add_row("4  · Evaluation & Charts", "[yellow]⚠ MỘT PHẦN[/]", "Một số file Stage 4 chưa đủ — chạy lại lệnh '6' (evaluate)")
@@ -3021,7 +4276,7 @@ def cmd_report():
             s_cols = [c for c in ["binary", "loader_noise_pct", "ngram_3_similarity_to_base", "ngram_3_cosine_app_only"] if c in df_s.columns]
             merged = merged.merge(df_s[s_cols], on="binary", how="left")
         if not df_y.empty:
-            y_cols = [c for c in ["binary", "strict_detected", "or_critique_detected"] if c in df_y.columns]
+            y_cols = [c for c in ["binary", "strict_detected", "or_critique_detected", "byte_strict_detected", "byte_or_detected"] if c in df_y.columns]
             merged = merged.merge(df_y[y_cols], on="binary", how="left")
 
     expected_methods = {"LLM", "BINARY_LLM", "COMPILER_FLAG", "METAME"}
@@ -3045,8 +4300,9 @@ def cmd_report():
             agg_evade.add_column("Cos (Raw)", justify="right", no_wrap=True)
             agg_evade.add_column("Cos (App)", justify="right", no_wrap=True)
             agg_evade.add_column("SHA256 Evade", justify="right", no_wrap=True)
-            agg_evade.add_column("YARA Strict Evade", justify="right", no_wrap=True)
-            agg_evade.add_column("YARA OR Evade", justify="right", no_wrap=True)
+            agg_evade.add_column("Str Strict Ev", justify="right", no_wrap=True)
+            agg_evade.add_column("Str OR Ev", justify="right", no_wrap=True)
+            agg_evade.add_column("Byte S/OR Ev", justify="right", no_wrap=True)
 
             agg_ctrl = Table(box=box.ROUNDED, padding=(0, 1), title="3c. Phân Tách Kiểm Soát (Method × Model × Prompt)")
             agg_ctrl.add_column("Method", style="bold cyan", no_wrap=True)
@@ -3076,18 +4332,24 @@ def cmd_report():
                 h_ev = f"{100 * grp['hash_changed_vs_base'].mean():.1f}%" if "hash_changed_vs_base" in grp.columns and grp["hash_changed_vs_base"].notna().any() else "-"
                 ys_ev = f"{100 * (grp['strict_detected'] == False).mean():.1f}%" if "strict_detected" in grp.columns and grp["strict_detected"].notna().any() else "-"
                 yo_ev = f"{100 * (grp['or_critique_detected'] == False).mean():.0f}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
-                return pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, f_mean, nm1_mean
+                if "byte_strict_detected" in grp.columns and grp["byte_strict_detected"].notna().any():
+                    bs_ev = f"{100 * (grp['byte_strict_detected'] == False).mean():.1f}%"
+                    bo_ev = f"{100 * (grp['byte_or_detected'] == False).mean():.1f}%" if "byte_or_detected" in grp.columns and grp["byte_or_detected"].notna().any() else "-"
+                    yb_ev = f"{bs_ev}/{bo_ev}"
+                else:
+                    yb_ev = "-"
+                return pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, f_mean, nm1_mean, yb_ev
 
             for mtype, grp in non_orig.groupby("type"):
-                pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, _, _ = _calc_group_stats(grp)
+                pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, _, _, yb_ev = _calc_group_stats(grp)
                 agg_struct.add_row(str(mtype), str(len(grp)), pass_rate, p_raw, m1_d, f_norm, no_m1)
-                agg_evade.add_row(str(mtype), cos_r, cos_a, h_ev, ys_ev, yo_ev)
+                agg_evade.add_row(str(mtype), cos_r, cos_a, h_ev, ys_ev, yo_ev, yb_ev)
 
             disagg = non_orig.copy()
             for col in ("model", "prompt_profile"):
                 disagg[col] = disagg[col].fillna("-").astype(str) if col in disagg.columns else "-"
             for (mtype, mdl, pprof), grp in disagg.groupby(["type", "model", "prompt_profile"], dropna=False):
-                pass_rate, _, _, _, _, _, cos_a, _, _, yo_ev, f_mean, nm1_mean = _calc_group_stats(grp)
+                pass_rate, _, _, _, _, _, cos_a, _, _, yo_ev, f_mean, nm1_mean, _ = _calc_group_stats(grp)
                 agg_ctrl.add_row(
                     str(mtype), str(mdl), str(pprof),
                     f"{len(grp)}({pass_rate})", f_mean, nm1_mean, f"{cos_a}/{yo_ev}"
@@ -3144,7 +4406,12 @@ def cmd_report():
             h_pct = 100 * non_orig["hash_changed_vs_base"].mean() if "hash_changed_vs_base" in non_orig.columns else 0
             s_det = 100 * non_orig["strict_detected"].mean()
             o_det = 100 * non_orig["or_critique_detected"].mean() if "or_critique_detected" in non_orig.columns else 0
-            findings.append(f"• [cyan]Hash vs YARA:[/] [bold]{h_pct:.1f}%[/] đổi SHA-256 nhưng YARA vẫn bắt [bold]{s_det:.1f}%[/] (Strict) và [bold]{o_det:.1f}%[/] (OR).")
+            b_msg = ""
+            if "byte_strict_detected" in non_orig.columns and non_orig["byte_strict_detected"].notna().any():
+                bs_det = 100 * non_orig["byte_strict_detected"].mean()
+                bo_det = 100 * non_orig["byte_or_detected"].mean() if "byte_or_detected" in non_orig.columns else 0
+                b_msg = f" | Byte/Opcode bắt [bold]{bs_det:.1f}%[/] (Strict) và [bold]{bo_det:.1f}%[/] (OR)"
+            findings.append(f"• [cyan]Hash vs YARA:[/] [bold]{h_pct:.1f}%[/] đổi SHA-256 nhưng YARA chuỗi vẫn bắt [bold]{s_det:.1f}%[/] (Strict) và [bold]{o_det:.1f}%[/] (OR){b_msg}.")
         else:
             findings.append("• [dim]YARA Detection: Chưa có dữ liệu (chạy '6 evaluate').[/]")
         if not non_orig.empty:
@@ -3589,6 +4856,8 @@ def cmd_clean():
 def cmd_interactive():
     """Launch interactive REPL session (Antigravity / Claude Code style)."""
     render_header()
+    check_and_offer_dependencies(startup=True, interactive=True, always_show=False)
+    startup_status = check_remote_updates(interactive=True, show_uptodate=True)
     diag = _inspect_pipeline_progress()
     r_target = diag["resume_target"]
     pending = diag["pending_kaggle"]
@@ -3629,7 +4898,7 @@ def cmd_interactive():
         "  [bold yellow]9[/]  hoặc [bold white]clean[/]      : Xem hiện trạng output đang có, xem tree & xóa toàn bộ/chọn lọc\n"
         "  [bold yellow]10[/] hoặc [bold white]report[/]     : In báo cáo đánh giá tổng quát (đã chạy vs chưa có dữ liệu)\n"
         "  [bold yellow]11[/] hoặc [bold white]sync[/]       : Đồng bộ code/source/prompts/notebook lên GitHub (auto-sync chạy kèm sau 3a/3b/6/7/8)\n\n"
-        "[dim]TIỆN ÍCH:[/] [cyan]clear[/] (xóa màn hình)  |  [cyan]back[/] (quay lại)  |  [cyan]exit[/] (thoát)"
+        "[dim]TIỆN ÍCH:[/] [cyan]remote[/] (kiểm tra/pull Git)  |  [cyan]watch[/] (theo dõi realtime 20s)  |  [cyan]deps[/] (kiểm tra/cài gói)  |  [cyan]clear[/]  |  [cyan]exit[/]"
     )
     console.print(Panel(
         menu_text,
@@ -3638,76 +4907,105 @@ def cmd_interactive():
         border_style="cyan"
     ))
 
-    while True:
-        try:
-            cmd = Prompt.ask("\n[bold cyan]nextgen[/] [bold bright_white]❯[/]").strip()
-            if not cmd:
-                continue
+    watcher = RemoteUpdateWatcher(interval=20.0, initial_status=startup_status)
+    pt_session = _create_prompt_session()
+    if startup_status.get("is_git_repo") and startup_status.get("remote_url"):
+        watcher.start()
+        mode_note = (
+            "tức thì khi chờ lệnh (prompt_toolkit)"
+            if pt_session is not None
+            else "hàng đợi khi Enter / xong lệnh (cài 'prompt_toolkit' để hiện tức thì)"
+        )
+        console.print(f"[dim]🔔 Realtime Remote Watcher: ON (20s/lần, chế độ: {mode_note}; gõ 'watch' để chỉnh).[/]")
 
-            parts = cmd.split()
-            base_cmd = parts[0].lower()
-
-            if base_cmd in ["exit", "quit", "q"]:
-                console.print("[bold yellow]Session ended. Happy researching![/]")
-                break
-            elif base_cmd in ["back", "b"]:
-                console.print("[yellow]Already at the main menu. Type 'exit' to quit.[/]")
-            elif base_cmd in ["1", "config", "auth", "setup"]:
-                cmd_config()
-            elif base_cmd in ["2", "status"]:
-                cmd_status()
-            elif base_cmd in ["3a", "3", "generate"]:
-                cmd_generate()
-            elif base_cmd in ["r", "3r", "resume"]:
-                cmd_resume()
-            elif base_cmd in ["3b", "bin-llm", "binary-llm"]:
-                cmd_binary_llm()
-            elif base_cmd in ["3c", "baselines", "baseline"]:
-                cmd_baselines()
-            elif base_cmd in ["4", "validate"]:
-                cmd_validate()
-            elif base_cmd in ["5", "analyze"]:
-                cmd_analyze()
-            elif base_cmd in ["6", "evaluate"]:
-                cmd_evaluate()
-            elif base_cmd in ["7", "run-all", "run_all"]:
-                console.print("")
-                console.print(Rule("[bold cyan]Chuỗi Nghiên Cứu Tự Động (Run-All Pipeline)[/]", align="left", style="cyan"))
-                cmd_baselines(auto_confirm=True)
-                if not cmd_generate(from_run_all=True):
-                    console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả Kaggle để chạy tiếp Stage 2–4![/]")
+    try:
+        while True:
+            try:
+                cmd = _prompt_with_remote_watcher(
+                    watcher,
+                    pt_session,
+                    "<ansibrightcyan><b>nextgen</b></ansibrightcyan> <ansiwhite><b>❯</b></ansiwhite> ",
+                    "\n[bold cyan]nextgen[/] [bold bright_white]❯[/]",
+                )
+                if not cmd:
                     continue
-                cmd_validate(auto_confirm=True)
-                cmd_analyze(auto_confirm=True)
-                cmd_evaluate(auto_confirm=True)
-                cmd_status()
-            elif base_cmd in ["8", "traditional", "trad"]:
-                console.print("")
-                console.print(Rule("[bold cyan]Trọn Gói Baseline Truyền Thống (No-LLM Pipeline)[/]", align="left", style="cyan"))
-                cmd_baselines(auto_confirm=True)
-                cmd_validate(auto_confirm=True)
-                cmd_analyze(auto_confirm=True)
-                cmd_evaluate(auto_confirm=True)
-                cmd_status()
-            elif base_cmd in ["9", "0", "clean", "tree", "prune"]:
-                cmd_clean()
-            elif base_cmd in ["10", "report", "summary"]:
-                cmd_report()
-            elif base_cmd in ["11", "sync", "git-sync"]:
-                cmd_sync()
-            elif base_cmd == "clear":
-                os.system('cls' if os.name == 'nt' else 'clear')
-                render_header()
-            elif base_cmd == "help":
-                console.print(Panel(menu_text, box=box.ROUNDED))
-            else:
-                console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ [bold yellow]1-11[/] / [bold yellow]3a-3c[/] / [bold yellow]r[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
-        except (KeyboardInterrupt, EOFError):
-            console.print("\n[bold yellow]Đã nhận lệnh thoát (Ctrl+C / EOF). Hẹn gặp lại![/]")
-            break
-        except Exception as e:
-            console.print(f"\n[bold red]✘ Thông báo lỗi:[/] {e}")
-            console.print("[dim yellow]Phiên tương tác vẫn được duy trì an toàn. Bạn có thể chọn bước tiếp theo hoặc gõ 'help'.[/]\n")
+
+                parts = cmd.split()
+                base_cmd = parts[0].lower()
+
+                if base_cmd in ["exit", "quit", "q"]:
+                    console.print("[bold yellow]Session ended. Happy researching![/]")
+                    break
+                elif base_cmd in ["back", "b"]:
+                    console.print("[yellow]Already at the main menu. Type 'exit' to quit.[/]")
+                elif base_cmd in ["1", "config", "auth", "setup"]:
+                    cmd_config()
+                elif base_cmd in ["2", "status"]:
+                    cmd_status()
+                elif base_cmd in ["3a", "3", "generate"]:
+                    cmd_generate()
+                elif base_cmd in ["r", "3r", "resume"]:
+                    cmd_resume()
+                elif base_cmd in ["3b", "bin-llm", "binary-llm"]:
+                    cmd_binary_llm()
+                elif base_cmd in ["3c", "baselines", "baseline"]:
+                    cmd_baselines()
+                elif base_cmd in ["4", "validate"]:
+                    cmd_validate()
+                elif base_cmd in ["5", "analyze"]:
+                    cmd_analyze()
+                elif base_cmd in ["6", "evaluate"]:
+                    cmd_evaluate()
+                elif base_cmd in ["7", "run-all", "run_all"]:
+                    console.print("")
+                    console.print(Rule("[bold cyan]Chuỗi Nghiên Cứu Tự Động (Run-All Pipeline)[/]", align="left", style="cyan"))
+                    cmd_baselines(auto_confirm=True)
+                    if not cmd_generate(from_run_all=True):
+                        console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả Kaggle để chạy tiếp Stage 2–4![/]")
+                        continue
+                    cmd_validate(auto_confirm=True)
+                    cmd_analyze(auto_confirm=True)
+                    cmd_evaluate(auto_confirm=True)
+                    cmd_status()
+                elif base_cmd in ["8", "traditional", "trad"]:
+                    console.print("")
+                    console.print(Rule("[bold cyan]Trọn Gói Baseline Truyền Thống (No-LLM Pipeline)[/]", align="left", style="cyan"))
+                    cmd_baselines(auto_confirm=True)
+                    cmd_validate(auto_confirm=True)
+                    cmd_analyze(auto_confirm=True)
+                    cmd_evaluate(auto_confirm=True)
+                    cmd_status()
+                elif base_cmd in ["9", "0", "clean", "tree", "prune"]:
+                    cmd_clean()
+                elif base_cmd in ["10", "report", "summary"]:
+                    cmd_report()
+                elif base_cmd in ["11", "sync", "git-sync"]:
+                    cmd_sync()
+                    watcher.refresh_baseline()
+                elif base_cmd in ["remote", "update", "fetch", "git-pull", "check-remote"]:
+                    st = check_remote_updates(interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
+                    watcher.set_baseline(st)
+                elif base_cmd == "watch":
+                    _handle_watch_command(watcher, " ".join(parts[1:]), pt_session is not None)
+                elif base_cmd in ["deps", "install-deps", "env"]:
+                    check_and_offer_dependencies(startup=False, interactive=True, always_show=True)
+                    if pt_session is None:
+                        pt_session = _create_prompt_session()
+                elif base_cmd == "clear":
+                    os.system('cls' if os.name == 'nt' else 'clear')
+                    render_header()
+                elif base_cmd == "help":
+                    console.print(Panel(menu_text, box=box.ROUNDED))
+                else:
+                    console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ [bold yellow]1-11[/] / [bold yellow]3a-3c[/] / [bold yellow]r[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
+            except (KeyboardInterrupt, EOFError):
+                console.print("\n[bold yellow]Đã nhận lệnh thoát (Ctrl+C / EOF). Hẹn gặp lại![/]")
+                break
+            except Exception as e:
+                console.print(f"\n[bold red]✘ Thông báo lỗi:[/] {e}")
+                console.print("[dim yellow]Phiên tương tác vẫn được duy trì an toàn. Bạn có thể chọn bước tiếp theo hoặc gõ 'help'.[/]\n")
+    finally:
+        watcher.stop()
 
 
 def main():
@@ -3768,6 +5066,12 @@ def main():
     # sync
     subparsers.add_parser("sync", help="Commit & push local code changes to GitHub remote")
 
+    # remote
+    subparsers.add_parser("remote", help="Check remote for new commits and fetch/merge/pull")
+
+    # deps
+    subparsers.add_parser("deps", aliases=["install-deps"], help="Check & install missing Python packages")
+
     args = parser.parse_args()
 
     if args.subcommand == "interactive" or not args.subcommand:
@@ -3799,6 +5103,10 @@ def main():
         cmd_clean()
     elif args.subcommand == "sync":
         cmd_sync()
+    elif args.subcommand == "remote":
+        cmd_remote()
+    elif args.subcommand in ["deps", "install-deps"]:
+        cmd_deps()
     elif args.subcommand == "traditional":
         cmd_baselines(auto_confirm=True)
         cmd_validate(auto_confirm=True)
