@@ -2001,6 +2001,136 @@ def _read_jsonl_rows(path: str) -> List[dict]:
     return rows
 
 
+def _safe_model_tag(model: str) -> str:
+    """Normalize model identifier into the filename-safe tag used across variants/binaries."""
+    return str(model or "").replace(":", "-").replace("/", "_")
+
+
+def _extract_model_tag_from_name(name: str) -> Optional[str]:
+    """Extract sanitized model tag from an LLM variant/binary name, or None for baselines."""
+    stem = os.path.basename(name)
+    if stem.endswith(".c"):
+        stem = stem[:-2]
+    parts = stem.split("__")
+    if len(parts) >= 4 and parts[1] == "binllm":
+        return parts[2]
+    if len(parts) >= 4 and parts[1] not in ("compiler", "metame", "ORIGINAL") and parts[2].startswith("f"):
+        return parts[1]
+    return None
+
+
+def _row_matches_model(row: dict, model: str, safe_tag: str) -> bool:
+    """Return True if a CSV/JSONL row belongs to the given LLM model."""
+    row_model = row.get("model")
+    if row_model:
+        return row_model == model
+    name = row.get("binary") or row.get("sample") or ""
+    return bool(safe_tag) and f"__{safe_tag}__" in name
+
+
+def _format_phase2_status(check_rows: List[dict], test_rows: List[dict], comp_rows: List[dict], unvalidated_cnt: int = 0, total_items: int = 0, empty_label: str = "[yellow]PENDING[/]") -> str:
+    """Format Phase 2 validation status badge from checklist/test/compile rows."""
+    if unvalidated_cnt > 0 and check_rows:
+        return f"[bold yellow]NEEDS VALIDATE (+{unvalidated_cnt} new)[/]"
+    if check_rows:
+        ret_n = sum(1 for r in check_rows if r.get("c5_gate") == "RETAIN")
+        noop_n = sum(1 for r in check_rows if r.get("c5_gate") == "RETAIN (No-Op)")
+        drop_n = sum(1 for r in check_rows if r.get("c5_gate") == "DROP")
+        if drop_n == 0 and (ret_n + noop_n) > 0:
+            return f"[bold green]RETAIN {ret_n + noop_n}/{len(check_rows)}[/]" + (f" [dim]({noop_n} no-op)[/]" if noop_n else "")
+        if (ret_n + noop_n) > 0:
+            return f"[cyan]RETAIN {ret_n + noop_n} | [red]DROP {drop_n}[/]"
+        return f"[bold red]ALL DROPPED ({drop_n})[/]"
+    if test_rows:
+        pass_n = sum(1 for r in test_rows if r.get("status") == "pass")
+        return f"[cyan]TESTED ({pass_n}/{len(test_rows)} pass)[/]"
+    if comp_rows:
+        ok_c = sum(1 for r in comp_rows if r.get("status") == "ok")
+        return f"[yellow]COMPILED ({ok_c}/{len(comp_rows)})[/]"
+    if total_items > 0:
+        return f"[bold yellow]NEEDS VALIDATE ({total_items})[/]"
+    return empty_label
+
+
+def _analyze_pipeline_sync_and_coverage(
+    cfg: dict,
+    variant_files: List[str],
+    binary_files: List[str],
+    trad_rows: List[dict],
+    check_rows: List[dict],
+    metric_rows: List[dict],
+    strace_rows: List[dict],
+    eval_rows: List[dict],
+) -> dict:
+    """Compute per-source/profile coverage and exact downstream sync steps (2 -> 3 -> 4) needed."""
+    benchmarks = _get_benchmark_sources()
+    all_stems = [bm["stem"] for bm in benchmarks]
+    cur_model = str(cfg.get("model") or "")
+    cur_tag = _safe_model_tag(cur_model)
+    cur_prof = str(cfg.get("prompt_profile") or "codegenome")
+
+    cur_var_files = [v for v in variant_files if _extract_model_tag_from_name(v) == cur_tag]
+    cur_var_stems = {os.path.basename(v).split("__")[0] for v in cur_var_files}
+    missing_1a_stems = [s for s in all_stems if s not in cur_var_stems] if cur_var_files else list(all_stems)
+
+    if not cur_var_files:
+        has_cur_prof_1a = False
+    elif cur_prof == "cot_strict":
+        has_cur_prof_1a = any("__cot.c" in os.path.basename(v) for v in cur_var_files)
+    else:
+        has_cur_prof_1a = any("__cot.c" not in os.path.basename(v) for v in cur_var_files)
+
+    missing_orig_stems = [bm["stem"] for bm in benchmarks if not bm["has_orig"]]
+    trad_stems = {str(r.get("source") or "") for r in trad_rows if r.get("source")}
+    missing_trad_stems = [s for s in all_stems if s not in trad_stems] if trad_rows else list(all_stems)
+
+    bin_names = [os.path.basename(b) for b in binary_files]
+    checked_samples = {r.get("sample", "") for r in check_rows}
+    unvalidated_vars = [v for v in variant_files if os.path.basename(v)[:-2] not in checked_samples]
+    unvalidated_bins = [
+        b for b in bin_names
+        if ("__ORIGINAL" not in b) and (b not in checked_samples) and (b[:-4] not in checked_samples)
+    ]
+
+    retained_samples = {r.get("sample", "") for r in check_rows if str(r.get("c5_gate", "")).startswith("RETAIN")}
+    metric_bins = {r.get("binary", "") for r in metric_rows}
+    strace_bins = {r.get("binary", "") for r in strace_rows}
+    eval_bins = {r.get("binary", "") for r in eval_rows}
+
+    unanalyzed_retained = sorted((retained_samples - metric_bins) | (retained_samples - strace_bins))
+    unevaluated_metrics = sorted(metric_bins - eval_bins)
+    stale_s4_reason = _check_stage4_staleness()
+
+    has_non_orig_bins = any("__ORIGINAL" not in b for b in bin_names)
+    if unvalidated_vars or unvalidated_bins or (not check_rows and (variant_files or has_non_orig_bins)):
+        needed_steps = ["4 (validate)", "5 (analyze)", "6 (evaluate)"]
+    elif unanalyzed_retained or (retained_samples and (not metric_rows or not strace_rows)):
+        needed_steps = ["5 (analyze)", "6 (evaluate)"]
+    elif unevaluated_metrics or stale_s4_reason or (metric_rows and not eval_rows):
+        needed_steps = ["6 (evaluate)"]
+    else:
+        needed_steps = []
+
+    return {
+        "benchmarks": benchmarks,
+        "all_stems": all_stems,
+        "cur_model": cur_model,
+        "cur_tag": cur_tag,
+        "cur_prof": cur_prof,
+        "cur_var_files": cur_var_files,
+        "missing_1a_stems": missing_1a_stems,
+        "has_cur_prof_1a": has_cur_prof_1a,
+        "missing_orig_stems": missing_orig_stems,
+        "missing_trad_stems": missing_trad_stems,
+        "unvalidated_vars": unvalidated_vars,
+        "unvalidated_bins": unvalidated_bins,
+        "unanalyzed_retained": unanalyzed_retained,
+        "unevaluated_metrics": unevaluated_metrics,
+        "stale_s4_reason": stale_s4_reason,
+        "needed_steps": needed_steps,
+    }
+
+
 def cmd_status():
     """Render comprehensive, beautifully-styled system status dashboard synchronized with current pipeline."""
     render_header()
@@ -2096,36 +2226,94 @@ def cmd_status():
     eval_rows = _read_csv_rows(os.path.join(RESULTS_DIR, "consolidated_evaluation.csv"))
     has_summary = os.path.exists(os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md"))
 
+    sync_diag = _analyze_pipeline_sync_and_coverage(
+        cfg=cfg,
+        variant_files=variant_files,
+        binary_files=binary_files,
+        trad_rows=trad_rows,
+        check_rows=check_rows,
+        metric_rows=metric_rows,
+        strace_rows=strace_rows,
+        eval_rows=eval_rows,
+    )
+    cur_model = sync_diag["cur_model"]
+    cur_tag = sync_diag["cur_tag"]
+    cur_prof = sync_diag["cur_prof"]
+    short_model = cur_model if len(cur_model) <= 24 else cur_model[:21] + "..."
+
+    cur_var_files = sync_diag["cur_var_files"]
+    cur_bin_files = [b for b in binary_files if _extract_model_tag_from_name(b) == cur_tag]
+    cur_binllm_bins = [b for b in cur_bin_files if "__binllm__" in os.path.basename(b)]
+
+    pending_kaggle = load_pending_job()
+    pending_local_1a = load_local_api_1a_pending()
+    pending_local_1b = load_local_binllm_pending()
+    k_active = bool(pending_kaggle and pending_kaggle.get("status") in ("awaiting_pull", "running", "partial"))
+    k_mode = (pending_kaggle or {}).get("mode", "source_gen")
+    k_model_match = bool(pending_kaggle and pending_kaggle.get("model") == cur_model)
+
+    cur_binllm_rows = [r for r in binllm_rows if _row_matches_model(r, cur_model, cur_tag)]
+    cur_comp_rows = [r for r in comp_rows if _row_matches_model(r, cur_model, cur_tag)]
+    cur_test_rows = [r for r in test_rows if _row_matches_model(r, cur_model, cur_tag)]
+    cur_check_rows = [r for r in check_rows if _row_matches_model(r, cur_model, cur_tag)]
+    cur_metric_rows = [r for r in metric_rows if _row_matches_model(r, cur_model, cur_tag)]
+    cur_strace_rows = [r for r in strace_rows if _row_matches_model(r, cur_model, cur_tag)]
+    cur_eval_rows = [r for r in eval_rows if _row_matches_model(r, cur_model, cur_tag)]
+
     pipe_table = Table(box=box.ROUNDED, header_style="bold cyan", border_style="dim", expand=True)
-    pipe_table.add_column("Pipeline Step", style="bold white", width=23)
-    pipe_table.add_column("Method & Tools", style="cyan", width=31)
-    pipe_table.add_column("Key Artifacts", style="dim", width=26)
-    pipe_table.add_column("Current Status", justify="center", width=24)
+    pipe_table.add_column("Pipeline Step", style="bold white", width=22)
+    pipe_table.add_column("Method & Tools", style="cyan", width=27)
+    pipe_table.add_column(f"Active ({short_model})", justify="center", width=25)
+    pipe_table.add_column("All on Disk (Total)", justify="center", width=24)
 
     # Phase 1a: LLM Source Generation
+    if k_active and k_mode != "binary_llm" and k_model_match:
+        st1a_cur = f"[bold yellow]KAGGLE ({pending_kaggle.get('status')})[/]"
+    elif pending_local_1a and pending_local_1a.get("model") == cur_model:
+        tot_1a = pending_local_1a.get("total_tasks", "?")
+        st1a_cur = f"[bold yellow]PAUSED ({len(cur_var_files)}/{tot_1a} .c)[/]"
+    elif cur_var_files:
+        if sync_diag["missing_1a_stems"]:
+            st1a_cur = f"[bold yellow]PARTIAL ({len(cur_var_files)} .c | +{len(sync_diag['missing_1a_stems'])} src)[/]"
+        elif not sync_diag["has_cur_prof_1a"]:
+            st1a_cur = f"[bold yellow]DONE ({len(cur_var_files)} .c | thiếu {cur_prof})[/]"
+        else:
+            st1a_cur = f"[bold green]DONE ({len(cur_var_files)} .c)[/]"
+    else:
+        st1a_cur = "[dim]NOT RUN (0 .c)[/]"
     st1a = f"[bold green]DONE ({n_var} .c)[/]" if n_var > 0 else "[dim]NOT RUN[/]"
     pipe_table.add_row(
         "1a · generate (LLM Src)",
-        "LLM 5-Focus / Dual Profile (CoT)",
-        "variants/**/*.c + metadata",
+        "LLM 5-Focus / Dual Profile",
+        st1a_cur,
         st1a
     )
 
     # Phase 1b: Binary-Level LLM Mutation
+    if k_active and k_mode == "binary_llm" and k_model_match:
+        st1b_cur = f"[bold yellow]KAGGLE ({pending_kaggle.get('status')})[/]"
+    elif pending_local_1b and pending_local_1b.get("model") == cur_model:
+        tot_1b = pending_local_1b.get("total_tasks", "?")
+        st1b_cur = f"[bold yellow]PAUSED ({len(cur_binllm_rows)}/{tot_1b})[/]"
+    elif cur_binllm_rows:
+        bl_cur_ok = sum(1 for r in cur_binllm_rows if r.get("success"))
+        st1b_cur = f"[bold green]PATCHED ({bl_cur_ok}/{len(cur_binllm_rows)})[/]" if bl_cur_ok > 0 else f"[yellow]0 PATCHED ({len(cur_binllm_rows)} tried)[/]"
+    elif cur_binllm_bins:
+        st1b_cur = f"[bold green]BUILT ({len(cur_binllm_bins)} bins)[/]"
+    else:
+        st1b_cur = "[dim]NOT RUN[/]"
+
     if binllm_rows:
         bl_ok = sum(1 for r in binllm_rows if r.get("success"))
-        if bl_ok > 0:
-            st1b = f"[bold green]PATCHED ({bl_ok}/{len(binllm_rows)})[/]"
-        else:
-            st1b = f"[yellow]0 PATCHED ({len(binllm_rows)} tried)[/]"
+        st1b = f"[bold green]PATCHED ({bl_ok}/{len(binllm_rows)})[/]" if bl_ok > 0 else f"[yellow]0 PATCHED ({len(binllm_rows)} tried)[/]"
     elif n_binllm_bin > 0:
         st1b = f"[bold green]BUILT ({n_binllm_bin} bins)[/]"
     else:
         st1b = "[dim]NOT RUN[/]"
     pipe_table.add_row(
         "1b · bin-llm (ASM Patch)",
-        "objdump + LLM + Keystone/rasm2",
-        "*__binllm__* + patches.jsonl",
+        "objdump + LLM + Keystone",
+        st1b_cur,
         st1b
     )
 
@@ -2133,7 +2321,11 @@ def cmd_status():
     if trad_rows:
         tr_ok = sum(1 for r in trad_rows if r.get("status") == "ok")
         tr_tot = len(trad_rows)
-        st1c = f"[bold green]BUILT ({tr_ok}/{tr_tot} ok)[/]" if tr_ok == tr_tot else f"[yellow]PARTIAL ({tr_ok}/{tr_tot} ok)[/]"
+        if sync_diag["missing_orig_stems"] or sync_diag["missing_trad_stems"]:
+            miss_n = max(len(sync_diag["missing_orig_stems"]), len(sync_diag["missing_trad_stems"]))
+            st1c = f"[bold yellow]PARTIAL ({tr_ok}/{tr_tot} | +{miss_n} src)[/]"
+        else:
+            st1c = f"[bold green]BUILT ({tr_ok}/{tr_tot} ok)[/]" if tr_ok == tr_tot else f"[yellow]PARTIAL ({tr_ok}/{tr_tot} ok)[/]"
     elif (n_comp_flag + n_metame) > 0:
         st1c = f"[bold green]BUILT ({n_comp_flag + n_metame} bins)[/]"
     else:
@@ -2141,54 +2333,93 @@ def cmd_status():
     pipe_table.add_row(
         "1c · baselines (Trad.)",
         "GCC Flags (-O0..Os) + MetaMe",
-        "*__compiler__/*__metame__",
+        "[dim](shared baseline)[/]",
         st1c
     )
 
     # Phase 2: Validation & Gate
-    if check_rows:
-        ret_n = sum(1 for r in check_rows if r.get("c5_gate") == "RETAIN")
-        noop_n = sum(1 for r in check_rows if r.get("c5_gate") == "RETAIN (No-Op)")
-        drop_n = sum(1 for r in check_rows if r.get("c5_gate") == "DROP")
-        if drop_n == 0 and (ret_n + noop_n) > 0:
-            st2 = f"[bold green]RETAIN {ret_n + noop_n}/{len(check_rows)}[/]" + (f" [dim]({noop_n} no-op)[/]" if noop_n else "")
-        elif (ret_n + noop_n) > 0:
-            st2 = f"[cyan]RETAIN {ret_n + noop_n} | [red]DROP {drop_n}[/]"
-        else:
-            st2 = f"[bold red]ALL DROPPED ({drop_n})[/]"
-    elif test_rows:
-        pass_n = sum(1 for r in test_rows if r.get("status") == "pass")
-        st2 = f"[cyan]TESTED ({pass_n}/{len(test_rows)} pass)[/]"
-    elif comp_rows:
-        ok_c = sum(1 for r in comp_rows if r.get("status") == "ok")
-        st2 = f"[yellow]COMPILED ({ok_c}/{len(comp_rows)})[/]"
-    elif n_bin > 0:
-        st2 = f"[bold yellow]NEEDS VALIDATE ({n_bin} bins)[/]"
-    else:
-        st2 = "[yellow]PENDING[/]"
+    all_checked_samples = {r.get("sample", "") for r in check_rows}
+    all_unval_cnt = sum(1 for v in variant_files if os.path.basename(v)[:-2] not in all_checked_samples) + sum(
+        1 for b in bin_names if ("__ORIGINAL" not in b) and (b not in all_checked_samples) and (b[:-4] not in all_checked_samples)
+    )
+    cur_checked_samples = {r.get("sample", "") for r in cur_check_rows}
+    cur_unval_cnt = sum(1 for v in cur_var_files if os.path.basename(v)[:-2] not in cur_checked_samples) + sum(
+        1 for b in cur_bin_files
+        if (os.path.basename(b) not in cur_checked_samples) and (os.path.basename(b)[:-4] not in cur_checked_samples)
+    )
+    st2_cur = _format_phase2_status(
+        cur_check_rows,
+        cur_test_rows,
+        cur_comp_rows,
+        unvalidated_cnt=cur_unval_cnt,
+        total_items=len(cur_var_files) + len(cur_bin_files),
+        empty_label="[dim]NOT RUN[/]",
+    )
+    st2 = _format_phase2_status(
+        check_rows,
+        test_rows,
+        comp_rows,
+        unvalidated_cnt=all_unval_cnt,
+        total_items=n_var + n_bin,
+        empty_label="[yellow]PENDING[/]",
+    )
     pipe_table.add_row(
         "2  · validate (Gate)",
-        "GCC -O2, Test Suites & C1..C5",
-        "phase2_checklist + test_status",
+        "GCC -O2, Tests & C1..C5",
+        st2_cur,
         st2
     )
 
     # Phase 3: Static & Dynamic Analysis
-    if metric_rows and strace_rows:
-        st3 = f"[bold green]EXTRACTED ({len(metric_rows)} r2 / {len(strace_rows)} strace)[/]"
+    cur_retained_set = {r.get("sample", "") for r in cur_check_rows if str(r.get("c5_gate", "")).startswith("RETAIN")}
+    cur_metric_set = {r.get("binary", "") for r in cur_metric_rows}
+    cur_strace_set = {r.get("binary", "") for r in cur_strace_rows}
+    cur_missing_r2 = len(cur_retained_set - cur_metric_set)
+    cur_missing_st = len(cur_retained_set - cur_strace_set)
+    if cur_retained_set and (cur_missing_r2 > 0 or cur_missing_st > 0):
+        if not cur_metric_rows and not cur_strace_rows:
+            st3_cur = f"[bold yellow]NEEDS ANALYZE ({len(cur_retained_set)})[/]"
+        else:
+            st3_cur = f"[bold yellow]PARTIAL ({len(cur_retained_set & cur_metric_set)}/{len(cur_retained_set)})[/]"
+    elif cur_metric_rows and cur_strace_rows:
+        st3_cur = f"[bold green]EXTRACTED ({len(cur_metric_rows)} r2 / {len(cur_strace_rows)} st)[/]"
+    elif cur_metric_rows or cur_strace_rows:
+        st3_cur = f"[yellow]PARTIAL ({len(cur_metric_rows)} r2 / {len(cur_strace_rows)} st)[/]"
+    else:
+        st3_cur = "[dim]NOT RUN[/]"
+
+    all_retained_set = {r.get("sample", "") for r in check_rows if str(r.get("c5_gate", "")).startswith("RETAIN")}
+    all_metric_set = {r.get("binary", "") for r in metric_rows}
+    all_strace_set = {r.get("binary", "") for r in strace_rows}
+    if all_retained_set and ((all_retained_set - all_metric_set) or (all_retained_set - all_strace_set)):
+        done_cnt = len(all_retained_set & all_metric_set & all_strace_set)
+        st3 = f"[bold yellow]NEEDS ANALYZE ({done_cnt}/{len(all_retained_set)})[/]"
+    elif metric_rows and strace_rows:
+        st3 = f"[bold green]EXTRACTED ({len(metric_rows)} r2 / {len(strace_rows)} st)[/]"
     elif metric_rows or strace_rows:
-        st3 = f"[yellow]PARTIAL ({len(metric_rows)} r2 / {len(strace_rows)} strace)[/]"
+        st3 = f"[yellow]PARTIAL ({len(metric_rows)} r2 / {len(strace_rows)} st)[/]"
     else:
         st3 = "[yellow]PENDING[/]"
     pipe_table.add_row(
         "3  · analyze (Metrics)",
-        "Radare2 (m1..m8) + strace 3-gram",
-        "metrics.csv + syscall_traces",
+        "Radare2 (m1..m8) + strace",
+        st3_cur,
         st3
     )
 
     # Phase 4: Evaluation & Reporting
     stale_s4_reason = _check_stage4_staleness()
+    cur_eval_set = {r.get("binary", "") for r in cur_eval_rows}
+    if cur_metric_rows:
+        if stale_s4_reason or (cur_metric_set - cur_eval_set):
+            st4_cur = "[bold yellow]↻ NEEDS EVALUATE[/]"
+        elif cur_eval_rows:
+            st4_cur = f"[bold green]READY ({len(cur_eval_rows)} rows)[/]"
+        else:
+            st4_cur = "[bold yellow]PENDING[/]"
+    else:
+        st4_cur = "[dim]NOT RUN[/]"
+
     if stale_s4_reason:
         st4 = "[bold yellow]↻ STALE (CHẠY LẠI)[/]"
     elif has_summary and eval_rows:
@@ -2199,19 +2430,86 @@ def cmd_status():
         st4 = "[yellow]PENDING[/]"
     pipe_table.add_row(
         "4  · evaluate (Report)",
-        "Euclidean, Charts & Dynamic YARA",
-        "FINAL_SUMMARY.md + CSVs",
+        "Euclidean, Charts & YARA",
+        st4_cur,
         st4
     )
 
     console.print(Panel(pipe_table, title="[bold]Current Research Pipeline (Coppolino et al., KBS 2026)[/]", box=box.ROUNDED, border_style="cyan"))
-    if stale_s4_reason:
-        console.print(Panel(
-            f"[bold yellow]⚠ Phát hiện thay đổi sau lần chạy Stage 4 cuối:[/] [white]{stale_s4_reason}[/]\n"
-            f"[dim]Gợi ý: Chạy [bold cyan]6 (evaluate)[/], [bold cyan]r (resume)[/], hoặc [bold cyan]python run_pipeline.py --step evaluate --batch[/] để tạo kết quả mới (lưu thư mục riêng theo timestamp).[/]",
-            border_style="yellow",
-            box=box.ROUNDED,
-        ))
+
+    # Per-Model Progress Breakdown (so switching models in config.json remains transparent)
+    model_tags = {}
+    for m_row in metric_rows + eval_rows:
+        m_name = m_row.get("model")
+        m_type = m_row.get("type")
+        if m_name and m_type in ("LLM", "BINARY_LLM"):
+            model_tags[_safe_model_tag(m_name)] = m_name
+    for p in variant_files + binary_files:
+        tag = _extract_model_tag_from_name(p)
+        if tag and tag not in model_tags:
+            model_tags[tag] = tag
+    if cur_tag and cur_tag not in model_tags:
+        model_tags[cur_tag] = cur_model
+    elif cur_tag:
+        model_tags[cur_tag] = cur_model
+
+    if model_tags:
+        m_tbl = Table(box=box.SIMPLE, header_style="bold dim cyan", padding=(0, 1), expand=True)
+        m_tbl.add_column("Model", style="bold white", no_wrap=True)
+        m_tbl.add_column("1a (.c)", justify="right")
+        m_tbl.add_column("Bins", justify="right")
+        m_tbl.add_column("2 · RETAIN", justify="right")
+        m_tbl.add_column("3 · R2/Strace", justify="right")
+        m_tbl.add_column("4 · Eval", justify="right")
+        ordered_tags = ([cur_tag] if cur_tag in model_tags else []) + sorted(t for t in model_tags if t != cur_tag)
+        for tag in ordered_tags:
+            disp_name = model_tags[tag]
+            is_active = (tag == cur_tag)
+            lbl = f"[bold yellow]{disp_name}[/] [bold magenta](ACTIVE)[/]" if is_active else f"[cyan]{disp_name}[/]"
+            c_cnt = sum(1 for v in variant_files if _extract_model_tag_from_name(v) == tag)
+            b_cnt = sum(1 for b in binary_files if _extract_model_tag_from_name(b) == tag)
+            r_cnt = sum(1 for r in check_rows if _row_matches_model(r, disp_name, tag) and str(r.get("c5_gate", "")).startswith("RETAIN"))
+            m_cnt = sum(1 for r in metric_rows if _row_matches_model(r, disp_name, tag))
+            s_cnt = sum(1 for r in strace_rows if _row_matches_model(r, disp_name, tag))
+            e_cnt = sum(1 for r in eval_rows if _row_matches_model(r, disp_name, tag))
+            m_tbl.add_row(
+                lbl,
+                f"[green]{c_cnt}[/]" if c_cnt else "[dim]0[/]",
+                f"[green]{b_cnt}[/]" if b_cnt else "[dim]0[/]",
+                f"[green]{r_cnt}[/]" if r_cnt else "[dim]0[/]",
+                f"[green]{m_cnt}/{s_cnt}[/]" if (m_cnt or s_cnt) else "[dim]0/0[/]",
+                f"[green]{e_cnt}[/]" if e_cnt else "[dim]0[/]",
+            )
+        console.print(Panel(m_tbl, title="[bold]Per-Model Progress Breakdown[/]", box=box.ROUNDED, border_style="dim"))
+    sync_notes = []
+    if not sync_diag["cur_var_files"]:
+        sync_notes.append(f"• [bold yellow]Model {cur_model}[/] chưa có biến thể 1a nào ➔ chạy [bold cyan]3a (generate)[/] để sinh.")
+    else:
+        if sync_diag["missing_1a_stems"]:
+            sync_notes.append(f"• [bold yellow]Data mới trong source/[/] chưa có 1a cho {cur_model}: [cyan]{', '.join(sync_diag['missing_1a_stems'])}[/] ➔ chạy [bold cyan]3a[/].")
+        if not sync_diag["has_cur_prof_1a"]:
+            sync_notes.append(f"• [bold yellow]Profile '{cur_prof}'[/] chưa sinh cho {cur_model} ➔ chạy [bold cyan]3a[/] với profile [magenta]{cur_prof}[/].")
+    if sync_diag["missing_orig_stems"]:
+        sync_notes.append(f"• [bold yellow]Data mới chưa có baseline 1c (__ORIGINAL):[/] [cyan]{', '.join(sync_diag['missing_orig_stems'])}[/] ➔ chạy [bold cyan]3c (baselines)[/].")
+    if sync_diag["needed_steps"]:
+        reasons = []
+        if sync_diag["unvalidated_vars"] or sync_diag["unvalidated_bins"]:
+            reasons.append(f"{len(sync_diag['unvalidated_vars'])} .c / {len(sync_diag['unvalidated_bins'])} bin mới chưa validate")
+        if sync_diag["unanalyzed_retained"]:
+            reasons.append(f"{len(sync_diag['unanalyzed_retained'])} mẫu RETAIN chưa analyze")
+        if sync_diag["unevaluated_metrics"]:
+            reasons.append(f"{len(sync_diag['unevaluated_metrics'])} mẫu đã analyze chưa vào report")
+        if sync_diag["stale_s4_reason"]:
+            reasons.append(sync_diag["stale_s4_reason"])
+        sync_notes.append(
+            f"• [bold yellow]Cần chạy tiếp các giai đoạn sau:[/] {' ; '.join(reasons)}\n"
+            f"  ➔ Gõ [bold cyan]{' ➔ '.join(sync_diag['needed_steps'])}[/] (hoặc [bold green]r (resume)[/] để tự nối tiếp)."
+        )
+
+    if sync_notes:
+        console.print(Panel("\n".join(sync_notes), title="[bold yellow]Trạng Thái Đồng Bộ & Việc Cần Chạy Tiếp[/]", border_style="yellow", box=box.ROUNDED))
+    else:
+        console.print("[dim green]✔ Pipeline & dữ liệu trên đĩa đang đồng bộ tới Stage 4 (không cần chạy lại Stage 2–4 trừ khi bạn chạy thêm 1a/1b/1c hoặc thêm file mới vào source/).[/]")
     console.print(
         f"[dim]Binaries on disk ([bold white]{n_bin}[/]): "
         f"ORIGINAL=[cyan]{n_orig}[/] | LLM_SRC=[cyan]{n_llmsrc_bin}[/] | BIN_LLM=[cyan]{n_binllm_bin}[/] | "
@@ -3329,9 +3627,14 @@ def _inspect_pipeline_progress() -> dict:
         st2, det2 = "not_run", "Chờ Stage 1"
 
     # Stage 3 (check Radare2 vs strace partial state)
+    retained_samples = {r.get("sample", "") for r in check_rows if str(r.get("c5_gate", "")).startswith("RETAIN")}
+    metric_bins = {r.get("binary", "") for r in metric_rows}
+    strace_bins = {r.get("binary", "") for r in strace_rows}
+    eval_bins = {r.get("binary", "") for r in eval_rows}
     if metric_rows and strace_rows:
-        if retained_cnt > 0 and len(metric_rows) < retained_cnt:
-            st3, det3 = "partial", f"Thiếu binary mới (r2={len(metric_rows)}/{retained_cnt})"
+        if retained_samples and ((retained_samples - metric_bins) or (retained_samples - strace_bins)):
+            done_cnt = len(retained_samples & metric_bins & strace_bins)
+            st3, det3 = "partial", f"Thiếu binary mới ({done_cnt}/{len(retained_samples)} RETAIN)"
         else:
             st3, det3 = "done", f"r2={len(metric_rows)}, strace={len(strace_rows)}"
     elif metric_rows and not strace_rows:
@@ -3345,8 +3648,8 @@ def _inspect_pipeline_progress() -> dict:
 
     # Stage 4
     stale_s4_reason = _check_stage4_staleness()
-    if has_summary and eval_rows and stale_s4_reason:
-        st4, det4 = "stale", stale_s4_reason
+    if has_summary and eval_rows and (stale_s4_reason or (metric_bins - eval_bins)):
+        st4, det4 = "stale", stale_s4_reason or f"Có {len(metric_bins - eval_bins)} binary mới chưa evaluate"
     elif has_summary and eval_rows:
         st4, det4 = "done", f"FINAL_SUMMARY.md ({len(eval_rows)} rows)"
     elif dist_rows or yara_rows or eval_rows or has_summary:
@@ -4329,6 +4632,92 @@ def cmd_report():
     summary_md = os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md")
     png_files = sorted(glob.glob(os.path.join(RESULTS_DIR, "*.png")))
 
+    cfg = load_config()
+    sync_diag = _analyze_pipeline_sync_and_coverage(
+        cfg=cfg,
+        variant_files=var_files,
+        binary_files=bin_files,
+        trad_rows=df_trad.to_dict("records") if not df_trad.empty else [],
+        check_rows=df_ck.to_dict("records") if not df_ck.empty else [],
+        metric_rows=df_m.to_dict("records") if not df_m.empty else [],
+        strace_rows=df_s.to_dict("records") if not df_s.empty else [],
+        eval_rows=df_eval.to_dict("records") if not df_eval.empty else [],
+    )
+
+    # 0. Report Scope (1a / 1b / 1c) & Downstream Re-run Check
+    report_df = df_eval if not df_eval.empty else df_m
+    branch_meta = [
+        ("1a · LLM Source (generate)", "LLM", "3a"),
+        ("1b · Binary LLM (bin-llm)", "BINARY_LLM", "3b"),
+        ("1c · Compiler Flags (baselines)", "COMPILER_FLAG", "3c"),
+        ("1c · MetaMe (baselines)", "METAME", "3c"),
+    ]
+    scope_lines = []
+    for b_title, mtype, cmd_code in branch_meta:
+        sub = (
+            report_df[report_df["type"] == mtype]
+            if (not report_df.empty and "type" in report_df.columns)
+            else pd.DataFrame()
+        )
+        if not sub.empty:
+            mdls = sorted(sub["model"].dropna().astype(str).unique()) if "model" in sub.columns else []
+            srcs = sorted(sub["source"].dropna().astype(str).unique()) if "source" in sub.columns else []
+            profs = sorted(p for p in sub["prompt_profile"].dropna().astype(str).unique() if p != "-") if "prompt_profile" in sub.columns else []
+            prof_txt = f" | prompt=[magenta]{', '.join(profs)}[/]" if profs else ""
+            mdl_txt = f"model=[yellow]{', '.join(mdls)}[/] | " if mdls else ""
+            scope_lines.append(
+                f"• [bold green]✔ {b_title}:[/] [white]{len(sub)} mẫu RETAIN đã vào report[/] "
+                f"({mdl_txt}benchmark=[cyan]{', '.join(srcs)}[/]{prof_txt})"
+            )
+        elif mtype == "BINARY_LLM" and binllm_rows:
+            bl_mdls = sorted({str(r.get("model", "-")) for r in binllm_rows if r.get("model")})
+            scope_lines.append(
+                f"• [bold yellow]⚠ {b_title}:[/] Đã thử [white]{len(binllm_rows)} mẫu[/] ({', '.join(bl_mdls)}) "
+                f"nhưng [red]0 mẫu đạt Phase 2[/] (nên không có dòng BINARY_LLM trong Bảng 3a–3d)."
+            )
+        elif mtype == "LLM" and var_files:
+            scope_lines.append(
+                f"• [bold yellow]⏳ {b_title}:[/] Đã sinh [white]{len(var_files)} .c[/] nhưng [bold red]chưa vào report[/] — cần chạy [bold cyan]4 ➔ 5 ➔ 6[/]."
+            )
+        elif mtype in ("COMPILER_FLAG", "METAME") and not df_trad.empty:
+            sub_tr = df_trad[df_trad["method"] == mtype] if "method" in df_trad.columns else pd.DataFrame()
+            if not sub_tr.empty:
+                scope_lines.append(
+                    f"• [bold yellow]⏳ {b_title}:[/] Đã build [white]{len(sub_tr)} mẫu[/] nhưng [bold red]chưa vào report[/] — cần chạy [bold cyan]4 ➔ 5 ➔ 6[/]."
+                )
+            else:
+                scope_lines.append(f"• [dim]○ {b_title}: Chưa chạy (lệnh '{cmd_code}').[/]")
+        else:
+            scope_lines.append(f"• [dim]○ {b_title}: Chưa chạy (lệnh '{cmd_code}').[/]")
+
+    if sync_diag["needed_steps"]:
+        sync_detail = []
+        if sync_diag["unvalidated_vars"] or sync_diag["unvalidated_bins"]:
+            sync_detail.append(f"+{len(sync_diag['unvalidated_vars'])} .c / +{len(sync_diag['unvalidated_bins'])} bin chưa validate")
+        if sync_diag["unanalyzed_retained"]:
+            sync_detail.append(f"+{len(sync_diag['unanalyzed_retained'])} mẫu RETAIN chưa analyze")
+        if sync_diag["unevaluated_metrics"]:
+            sync_detail.append(f"+{len(sync_diag['unevaluated_metrics'])} mẫu đã analyze chưa evaluate")
+        if sync_diag["stale_s4_reason"]:
+            sync_detail.append(sync_diag["stale_s4_reason"])
+        scope_lines.append(
+            f"\n[bold yellow]⚠ TRẠNG THÁI ĐỒNG BỘ: CẦN CHẠY LẠI CÁC GIAI ĐOẠN SAU[/] "
+            f"([white]{' ; '.join(sync_detail)}[/])\n"
+            f"  ➔ Chạy ngay: [bold cyan]{' ➔ '.join(sync_diag['needed_steps'])}[/] (hoặc gõ [bold green]r (resume)[/] để tự nối tiếp)."
+        )
+    else:
+        scope_lines.append(
+            "\n[bold green]✔ TRẠNG THÁI ĐỒNG BỘ:[/] Report hiện tại [white]đã bao phủ toàn bộ dữ liệu đã chạy trên đĩa[/]. "
+            "[dim]Không cần chạy lại Stage 2–4 (trừ khi bạn chạy thêm 1a/1b/1c hoặc thêm file mới vào source/).[/]"
+        )
+
+    if sync_diag["missing_1a_stems"] and sync_diag["cur_var_files"]:
+        scope_lines.append(
+            f"[dim yellow]• Ghi chú data mới: Model {sync_diag['cur_model']} chưa có 1a cho benchmark: {', '.join(sync_diag['missing_1a_stems'])}.[/]"
+        )
+
+    console.print(Panel("\n".join(scope_lines), title="[bold cyan]0. Phạm Vi Báo Cáo (1a / 1b / 1c) & Kiểm Tra Cần Chạy Lại[/]", box=box.ROUNDED, border_style="cyan"))
+
     # 1. Pipeline Execution Coverage Table (Đã chạy vs Chưa chạy)
     console.print("[bold cyan]1. Tổng Quan Tiến Độ Thực Nghiệm (Đã Chạy vs Chưa Có)[/]")
     cov_tbl = Table(box=box.ROUNDED, expand=True)
@@ -4492,6 +4881,13 @@ def cmd_report():
         present_methods = set(non_orig["type"].dropna().astype(str).unique())
         missing_methods = sorted(expected_methods - present_methods)
 
+        method_branch_tag = {
+            "LLM": "LLM (1a)",
+            "BINARY_LLM": "BIN-LLM (1b)",
+            "COMPILER_FLAG": "COMPILER (1c)",
+            "METAME": "METAME (1c)",
+        }
+
         if not non_orig.empty:
             agg_struct = Table(box=box.ROUNDED, title="3a. Độ Lệch Cấu Trúc Theo Phương Pháp (Mean ± Std)")
             agg_struct.add_column("Method", style="bold cyan", no_wrap=True)
@@ -4574,8 +4970,9 @@ def cmd_report():
 
             for mtype, grp in non_orig.groupby("type"):
                 pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, _, _, yb_ev, div_str, _ = _calc_group_stats(grp)
-                agg_struct.add_row(str(mtype), str(len(grp)), pass_rate, p_raw, m1_d, f_norm, no_m1, div_str)
-                agg_evade.add_row(str(mtype), cos_r, cos_a, h_ev, ys_ev, yo_ev, yb_ev)
+                m_lbl = method_branch_tag.get(str(mtype), str(mtype))
+                agg_struct.add_row(m_lbl, str(len(grp)), pass_rate, p_raw, m1_d, f_norm, no_m1, div_str)
+                agg_evade.add_row(m_lbl, cos_r, cos_a, h_ev, ys_ev, yo_ev, yb_ev)
 
             disagg = non_orig.copy()
             for col in ("model", "prompt_profile"):
@@ -4583,7 +4980,7 @@ def cmd_report():
             for (mtype, mdl, pprof), grp in disagg.groupby(["type", "model", "prompt_profile"], dropna=False):
                 pass_rate, _, _, _, _, _, cos_a, _, _, yo_ev, f_mean, nm1_mean, _, _, _ = _calc_group_stats(grp)
                 agg_ctrl.add_row(
-                    str(mtype), str(mdl), str(pprof),
+                    method_branch_tag.get(str(mtype), str(mtype)), str(mdl), str(pprof),
                     f"{len(grp)}({pass_rate})", f_mean, nm1_mean, f"{cos_a}/{yo_ev}"
                 )
 
@@ -4593,7 +4990,7 @@ def cmd_report():
                 pass_rate, p_raw, _, _, _, _, _, _, _, yo_ev, f_mean, nm1_mean, _, _, bo_ev = _calc_group_stats(grp)
                 f_lbl = f"f{foc_id}" if str(foc_id).isdigit() else str(foc_id)
                 agg_focus.add_row(
-                    str(mtype), f_lbl, f"{len(grp)}({pass_rate})", p_raw, f_mean, nm1_mean, f"{yo_ev} / {bo_ev}"
+                    method_branch_tag.get(str(mtype), str(mtype)), f_lbl, f"{len(grp)}({pass_rate})", p_raw, f_mean, nm1_mean, f"{yo_ev} / {bo_ev}"
                 )
 
             from src.paper_guide import render_threshold_notes
@@ -4653,7 +5050,20 @@ def cmd_report():
             console.print("  [yellow]○ Mới chỉ có bản gốc ORIGINAL, chưa có biến thể/baseline nào được đo.[/]")
 
         if missing_methods:
-            console.print(f"  [dim yellow]○ Phương pháp chưa có dữ liệu đo: {', '.join(missing_methods)}[/]")
+            miss_msgs = []
+            for mm in missing_methods:
+                m_lbl = method_branch_tag.get(mm, mm)
+                if mm == "BINARY_LLM" and binllm_rows:
+                    miss_msgs.append(f"{m_lbl}: đã thử {len(binllm_rows)} mẫu nhưng 0 RETAIN (bị loại 100% ở Phase 2)")
+                elif mm == "LLM" and var_files:
+                    miss_msgs.append(f"{m_lbl}: đã sinh {len(var_files)} .c nhưng chưa qua Phase 2/3/4 (hoặc 0 RETAIN)")
+                elif mm in ("COMPILER_FLAG", "METAME") and not df_trad.empty:
+                    miss_msgs.append(f"{m_lbl}: chưa vào report (cần chạy 4 ➔ 5 ➔ 6 hoặc kiểm tra build)")
+                else:
+                    cmd_hint = {"LLM": "3a", "BINARY_LLM": "3b", "COMPILER_FLAG": "3c", "METAME": "3c"}.get(mm, "-")
+                    miss_msgs.append(f"{m_lbl}: chưa chạy (lệnh '{cmd_hint}')")
+            for msg in miss_msgs:
+                console.print(f"  [dim yellow]○ {msg}[/]")
 
         # Per-benchmark breakdown
         console.print("\n[bold cyan]4. Tóm Tắt Theo Từng Benchmark[/]")

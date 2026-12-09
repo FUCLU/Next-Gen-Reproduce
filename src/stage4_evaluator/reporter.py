@@ -109,11 +109,66 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
         "- **Evaluated Paradigms:** Baseline (`gcc -O2`), Non-LLM Traditional Baselines (`Compiler Optimization Flags`, `MetaMe`), and LLM-Driven Source Variants (if generated).",
     ]
 
+    df_ck = _safe_read_csv(os.path.join(results_dir, "phase2_checklist.csv"))
+    binllm_log = os.path.join(results_dir, "binary_llm_patches.jsonl")
+    bl_rows = []
+    if os.path.exists(binllm_log) and os.path.getsize(binllm_log) > 0:
+        with open(binllm_log, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    bl_rows.append(json.loads(line))
+
+    branch_map = {
+        "LLM": "1a · generate (LLM Src)",
+        "BINARY_LLM": "1b · bin-llm (ASM Patch)",
+        "COMPILER_FLAG": "1c · baselines (Compiler)",
+        "METAME": "1c · baselines (MetaMe)",
+    }
+
     if not merged.empty:
         counts_by_type = merged["type"].value_counts().to_dict()
         lines.append(f"- **Total Binaries Measured:** {len(merged)} ({', '.join(f'{k}: {v}' for k, v in counts_by_type.items())})\n")
     else:
         lines.append("- *No binaries measured yet.*\n")
+
+    # Section 1.1: Clear per-branch (1a / 1b / 1c) provenance & scope summary
+    lines.append("### 1.1 Branch & Scope Coverage (`1a` / `1b` / `1c`)")
+    cov_rows = []
+    for mtype, b_label in branch_map.items():
+        sub = merged[merged["type"] == mtype] if (not merged.empty and "type" in merged.columns) else pd.DataFrame()
+        if not sub.empty:
+            models_list = sorted(sub["model"].dropna().astype(str).unique()) if "model" in sub.columns else []
+            srcs_list = sorted(sub["source"].dropna().astype(str).unique()) if "source" in sub.columns else []
+            profs_list = sorted(p for p in sub["prompt_profile"].dropna().astype(str).unique() if p != "-") if "prompt_profile" in sub.columns else []
+            cov_rows.append({
+                "Branch": b_label,
+                "Method": mtype,
+                "Status in Report": f"Included ({len(sub)} RETAIN)",
+                "Models / Variants": ", ".join(models_list) if models_list else "-",
+                "Benchmarks": ", ".join(srcs_list) if srcs_list else "-",
+                "Prompts": ", ".join(profs_list) if profs_list else "-",
+            })
+        else:
+            extra_note = "Not Run"
+            mdls_txt, srcs_txt = "-", "-"
+            if mtype == "BINARY_LLM" and bl_rows:
+                mdls_txt = ", ".join(sorted({str(r.get("model", "-")) for r in bl_rows if r.get("model")}))
+                srcs_txt = ", ".join(sorted({str(r.get("source", "-")) for r in bl_rows if r.get("source")}))
+                extra_note = f"Ran {len(bl_rows)} tries -> 0 RETAIN (Dropped in Phase 2)"
+            elif not df_ck.empty and "method" in df_ck.columns:
+                ck_sub = df_ck[df_ck["method"] == ("LLM_SOURCE" if mtype == "LLM" else mtype)]
+                if not ck_sub.empty:
+                    extra_note = f"Validated {len(ck_sub)} -> 0 RETAIN (All Dropped)"
+            cov_rows.append({
+                "Branch": b_label,
+                "Method": mtype,
+                "Status in Report": extra_note,
+                "Models / Variants": mdls_txt,
+                "Benchmarks": srcs_txt,
+                "Prompts": "-",
+            })
+    lines.append(_df_to_md(pd.DataFrame(cov_rows)))
+    lines.append("")
 
     # Section 2: Compilation & Functional Equivalence
     lines.append("## 2. Compilation & Functional Equivalence Verification")
@@ -135,23 +190,15 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
     else:
         lines.append("- *Functional test status pending run.*")
 
-    df_ck = _safe_read_csv(os.path.join(results_dir, "phase2_checklist.csv"))
     if not df_ck.empty:
         lines.append("\n### Phase 2 Per-Sample Verification Checklist:")
         lines.append(_df_to_md(df_ck))
 
-    binllm_log = os.path.join(results_dir, "binary_llm_patches.jsonl")
-    if os.path.exists(binllm_log) and os.path.getsize(binllm_log) > 0:
-        bl_rows = []
-        with open(binllm_log, "r", encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    bl_rows.append(json.loads(line))
-        if bl_rows:
-            lines.append("\n### Exploratory Binary-Level LLM Patch Audit (Paper Section 5.3):")
-            bl_df = pd.DataFrame(bl_rows)
-            show_cols = [c for c in ["binary", "source", "model", "functions_scanned", "patches_proposed", "patches_applied", "rejected_size", "rejected_asm_or_unsafe", "rolled_back_semantic_fail", "success"] if c in bl_df.columns]
-            lines.append(_df_to_md(bl_df[show_cols]))
+    if bl_rows:
+        lines.append("\n### Exploratory Binary-Level LLM Patch Audit (Paper Section 5.3):")
+        bl_df = pd.DataFrame(bl_rows)
+        show_cols = [c for c in ["binary", "source", "model", "functions_scanned", "patches_proposed", "patches_applied", "rejected_size", "rejected_asm_or_unsafe", "rolled_back_semantic_fail", "success"] if c in bl_df.columns]
+        lines.append(_df_to_md(bl_df[show_cols]))
     lines.append("")
 
     # Section 3: Method-Level Statistical Comparison
@@ -202,7 +249,15 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
 
             agg_rows = []
             for mtype, grp in non_orig.groupby("type"):
-                agg_rows.append({"Method": mtype, **_agg_group_metrics(grp)})
+                b_short = branch_map.get(str(mtype), str(mtype)).split("·")[0].strip()
+                mdls = sorted(grp["model"].dropna().astype(str).unique()) if "model" in grp.columns else []
+                srcs = sorted(grp["source"].dropna().astype(str).unique()) if "source" in grp.columns else []
+                agg_rows.append({
+                    "Branch": b_short,
+                    "Method": mtype,
+                    "Models / Scope": f"{', '.join(mdls)} ({len(srcs)} src)" if mdls else f"{len(srcs)} src",
+                    **_agg_group_metrics(grp),
+                })
             lines.append(_df_to_md(pd.DataFrame(agg_rows)))
 
             # Section 3.1: Controlled Disaggregation (Method x Model x Prompt Profile)
