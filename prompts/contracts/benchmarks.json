@@ -27,7 +27,7 @@
     "invariants": "Keep exact whitespace, trailing spaces, and newline formatting of all `printf` outputs.",
     "required_tokens": ["Fibonacci(10)", "Prime numbers:", "Sorted array:", "Factorial(6)", "main"]
   },
-  "hello": {
+  "simple_add": {
     "compile_flags": ["-O2", "-std=c99"],
     "inputs": "No CLI arguments and empty stdin.",
     "outputs_and_exit_codes": "Exact stdout: `'Result: 12\\n'`. Exit code 0.",

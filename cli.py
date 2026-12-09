@@ -2206,7 +2206,7 @@ def cmd_status():
         f"ORIGINAL=[cyan]{n_orig}[/] | LLM_SRC=[cyan]{n_llmsrc_bin}[/] | BIN_LLM=[cyan]{n_binllm_bin}[/] | "
         f"COMPILER_FLAG=[cyan]{n_comp_flag}[/] | METAME=[cyan]{n_metame}[/][/]"
     )
-    console.print("[dim]Run [bold cyan]python cli.py[/] to enter interactive session, or [bold cyan]clean[/] to inspect & prune outputs.[/]\n")
+    console.print("[dim]Lệnh hữu ích: [bold cyan]flow[/] (sơ đồ & cơ chế paper) | [bold cyan]bm[/] (dữ liệu benchmark) | [bold cyan]inspect[/] (soi từng mẫu) | [bold cyan]report[/] (báo cáo) | [bold cyan]clean[/][/]\n")
 
 
 def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
@@ -2527,7 +2527,7 @@ def _prompt_benchmark_selection(
     console.print(tbl)
     console.print(
         "[dim]Chọn nhanh: [bold cyan]paper_core[/] (3 bài paper) | [bold cyan]all[/] (tất cả) | "
-        "hoặc nhập list STT/tên (vd: [bold yellow]1,2,3[/], [bold yellow]1-3[/], [bold yellow]calcolatrice,hello[/]) | [dim]0/back để hủy[/][/]"
+        "hoặc nhập list STT/tên (vd: [bold yellow]1,2,3[/], [bold yellow]1-3[/], [bold yellow]calcolatrice,simple_add[/]) | [dim]0/back để hủy[/][/]"
     )
 
     files = [bm["file"] for bm in benchmarks]
@@ -3614,6 +3614,9 @@ def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core"):
         if m_in.isdigit() and 1 <= int(m_in) <= 10:
             metame_n = int(m_in)
 
+    from src.paper_guide import render_gcc_flags_legend
+    render_gcc_flags_legend(console)
+
     per_file_1c = len(COMPILER_PRESETS) + (metame_n if metame_ok else 0)
     console.print(Panel(
         f"[bold cyan]Non-LLM Traditional Baseline Generation[/]\n"
@@ -4124,6 +4127,20 @@ def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False):
             )
         console.print("")
         console.print(r2_tbl)
+        r2_vars = [r for r in r2_rows if r.get("type") != "ORIGINAL"]
+        if r2_vars:
+            from src.paper_guide import render_threshold_notes
+            h_chg_n = sum(1 for r in r2_vars if r.get("hash_changed_vs_base"))
+            mags = [float(r.get("r2_m1_magnification", 0.0) or 0.0) for r in r2_rows]
+            avg_mag = sum(mags) / len(mags) if mags else 0.0
+            max_mag = max(mags) if mags else 0.0
+            render_threshold_notes(console, [
+                ("H≠ & Δ% m1", "[dim]✔ = đổi hash SHA-256  |  Δ% m1 > ±100% hay chỉ là bơm/nén độ dài code[/]"),
+                ("Paper (Mag)", "[dim]≈1.0x chuẩn  |  >1.5x bị lỗi pdj 256B phóng đại giả[/]"),
+                ("CF/MV/AL/MM", "[dim]% 4 nhóm lệnh — lệch nhiều so với *__ORIGINAL mà pass test = đổi thuật toán thật[/]"),
+                ("Fn / CC / Im", "[dim]Fn & CC tăng = có tách hàm/nhánh  |  Im gần như giữ nguyên là bình thường[/]"),
+                ("Hiện có (3a)", f"[white]H≠={h_chg_n}/{len(r2_vars)} đổi hash  |  Paper Mag TB={avg_mag:.2f}x (tối đa {max_mag:.2f}x)[/]"),
+            ])
 
     if strace_rows:
         st_tbl = Table(box=box.ROUNDED, padding=(0, 1), title="[bold cyan]Stage 3b: Dynamic strace Syscall Traces (3-gram Cosine)[/]")
@@ -4147,6 +4164,20 @@ def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False):
             )
         console.print("")
         console.print(st_tbl)
+        st_lds = [float(s.get("loader_noise_pct", 0.0) or 0.0) for s in strace_rows]
+        st_cas = [float(s.get("ngram_3_cosine_app_only", 0.0) or 0.0) for s in strace_rows]
+        if st_lds:
+            from src.paper_guide import render_threshold_notes
+            render_threshold_notes(console, [
+                ("Total / App / Uniq", "[dim]Total = mọi syscall lúc chạy  |  App = sau khi trừ khởi động Linux  |  Uniq = số loại syscall[/]"),
+                ("Loader%", "[dim]<30% mẫu chạy nhiều I/O/thư viện  |  >=50% mẫu ngắn/ít I/O, đa số syscall là ld.so khởi động[/]"),
+                ("Cos(Raw) / Cos(App)", "[dim]Cos(Raw) dễ vọt ~1.0 vì Loader%  |  Cos(App): >=0.950 y hệt gốc (EDR vẫn bắt), 0.700–0.949 lệch nhẹ, <0.700 khác hẳn[/]"),
+                ("Hiện có (3b)", f"[white]{len(strace_rows)} mẫu  |  Loader% TB={sum(st_lds)/len(st_lds):.1f}%  |  Cos(App) TB={sum(st_cas)/len(st_cas):.3f}[/]"),
+            ])
+
+    if r2_rows or strace_rows:
+        from src.paper_guide import get_analyze_legend_sections, render_legend_sections
+        render_legend_sections(console, "CHÚ THÍCH CHỈ SỐ RADARE2 & STRACE (STAGE 3)", get_analyze_legend_sections())
 
     update_pipeline_state("3", "done")
     console.print(f"\n[bold green]✔ Analysis stage finished![/] Saved -> [cyan]{RESULTS_DIR}/metrics.csv[/] & [cyan]{RESULTS_DIR}/syscall_traces.csv[/]")
@@ -4247,6 +4278,8 @@ def cmd_evaluate(auto_confirm: bool = False):
                 f"{ys}/{yo}",
             )
         console.print(tbl)
+        from src.paper_guide import get_report_legend_sections, render_legend_sections
+        render_legend_sections(console, "CHÚ THÍCH CHỈ SỐ ĐÁNH GIÁ & PHẢN BIỆN PAPER (STAGE 4)", get_report_legend_sections())
 
     console.print(f"\n[bold green]✔ Final research summary generated successfully![/]")
     console.print(f"[bold yellow]➔ Report Path:[/]      [cyan]{summary_md}[/]")
@@ -4382,6 +4415,21 @@ def cmd_report():
                 str(int((grp["c5_gate"] == "DROP").sum())),
             )
         console.print(ck_sum)
+        tot_ck_sum = len(df_ck)
+        ret_ck_sum = int((df_ck["c5_gate"] == "RETAIN").sum())
+        noop_ck_sum = int((df_ck["c5_gate"] == "RETAIN (No-Op)").sum())
+        drop_ck_sum = int((df_ck["c5_gate"] == "DROP").sum())
+        ret_pct_sum = (100.0 * ret_ck_sum / tot_ck_sum) if tot_ck_sum else 0.0
+        noop_pct_sum = (100.0 * noop_ck_sum / tot_ck_sum) if tot_ck_sum else 0.0
+        drop_pct_sum = (100.0 * drop_ck_sum / tot_ck_sum) if tot_ck_sum else 0.0
+        ck_lbl = "[green]Ổn định tốt[/]" if ret_pct_sum >= 60.0 else ("[yellow]Trung bình[/]" if ret_pct_sum >= 30.0 else "[red]Kém tin cậy[/]")
+        from src.paper_guide import render_threshold_notes
+        render_threshold_notes(console, [
+            ("Total / RETAIN", "[dim]RETAIN >=60% tốt  |  30–60% trung bình  |  <30% hay sinh code lỗi/hỏng[/]"),
+            ("RETAIN (No-Op)", "[dim]<=5% tốt  |  >10% cảnh báo LLM hay giữ y nguyên code gốc không biến đổi[/]"),
+            ("DROP", "[dim]<=30% tốt  |  >50% tỷ lệ biên dịch lỗi hoặc chạy sai test còn cao[/]"),
+            ("Hiện có", f"[white]RETAIN={ret_ck_sum}/{tot_ck_sum} ({ret_pct_sum:.1f}%) ➔ [/]{ck_lbl} [dim]| No-Op={noop_ck_sum} ({noop_pct_sum:.1f}%) | DROP={drop_ck_sum} ({drop_pct_sum:.1f}%)[/]"),
+        ])
     else:
         console.print("  [yellow]○ Phase 2 Checklist:[/] [dim]Chưa chạy (dùng lệnh '4' hoặc 'validate').[/]")
 
@@ -4442,6 +4490,7 @@ def cmd_report():
             agg_struct.add_column("m1 Dom%", justify="right", no_wrap=True)
             agg_struct.add_column("Fixed Norm", justify="right", no_wrap=True)
             agg_struct.add_column("No-m1 Norm", justify="right", no_wrap=True)
+            agg_struct.add_column("DivRatio(R/F)", justify="right", no_wrap=True)
 
             agg_evade = Table(box=box.ROUNDED, title="3b. Hành Vi Syscall & Né Tránh Chữ Ký")
             agg_evade.add_column("Method", style="bold cyan", no_wrap=True)
@@ -4461,7 +4510,16 @@ def cmd_report():
             agg_ctrl.add_column("No-m1", justify="right", no_wrap=True)
             agg_ctrl.add_column("Cos/OR-Ev", justify="right", no_wrap=True)
 
-            def _calc_group_stats(grp: pd.DataFrame) -> tuple[str, str, str, str, str, str, str, str, str, str, str, str]:
+            agg_focus = Table(box=box.ROUNDED, padding=(0, 1), title="3d. Phân Tách Theo Chiến Lược Focus (Method × Focus)")
+            agg_focus.add_column("Method", style="bold cyan", no_wrap=True)
+            agg_focus.add_column("Focus", style="yellow", justify="center", no_wrap=True)
+            agg_focus.add_column("N(Pass)", justify="right", no_wrap=True)
+            agg_focus.add_column("Paper Raw", justify="right", no_wrap=True)
+            agg_focus.add_column("FixNorm", justify="right", no_wrap=True)
+            agg_focus.add_column("No-m1", justify="right", no_wrap=True)
+            agg_focus.add_column("Str OR / Byte OR Ev", justify="right", no_wrap=True)
+
+            def _calc_group_stats(grp: pd.DataFrame) -> tuple:
                 pass_rate = "-"
                 if "test_status" in grp.columns and grp["test_status"].notna().any():
                     vt = grp["test_status"].dropna()
@@ -4475,37 +4533,111 @@ def cmd_report():
                 no_m1 = f"{grp['fixed_euclid_norm_no_m1'].mean():.3f}±{grp['fixed_euclid_norm_no_m1'].std(ddof=0):.3f}" if has_nm1 else "-"
                 nm1_mean = f"{grp['fixed_euclid_norm_no_m1'].mean():.3f}" if has_nm1 else "-"
 
+                div_r = "-"
+                if "div_ratio_vs_baseline_raw" in grp.columns:
+                    pr = grp["div_ratio_vs_baseline_raw"].dropna()
+                    pr = pr[pr > 0]
+                    if not pr.empty:
+                        div_r = f"{pr.mean():.2f}x"
+                div_f = "-"
+                if "div_ratio_vs_baseline_fixed" in grp.columns:
+                    pf = grp["div_ratio_vs_baseline_fixed"].dropna()
+                    pf = pf[pf > 0]
+                    if not pf.empty:
+                        div_f = f"{pf.mean():.2f}x"
+                div_str = f"{div_r}/{div_f}" if (div_r != "-" or div_f != "-") else "-"
+
                 cos_r = f"{grp['ngram_3_similarity_to_base'].mean():.3f}" if "ngram_3_similarity_to_base" in grp.columns and grp["ngram_3_similarity_to_base"].notna().any() else "-"
                 cos_a = f"{grp['ngram_3_cosine_app_only'].mean():.3f}" if "ngram_3_cosine_app_only" in grp.columns and grp["ngram_3_cosine_app_only"].notna().any() else "-"
                 h_ev = f"{100 * grp['hash_changed_vs_base'].mean():.1f}%" if "hash_changed_vs_base" in grp.columns and grp["hash_changed_vs_base"].notna().any() else "-"
                 ys_ev = f"{100 * (grp['strict_detected'] == False).mean():.1f}%" if "strict_detected" in grp.columns and grp["strict_detected"].notna().any() else "-"
                 yo_ev = f"{100 * (grp['or_critique_detected'] == False).mean():.0f}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
+                bo_ev = f"{100 * (grp['byte_or_detected'] == False).mean():.0f}%" if "byte_or_detected" in grp.columns and grp["byte_or_detected"].notna().any() else "-"
                 if "byte_strict_detected" in grp.columns and grp["byte_strict_detected"].notna().any():
                     bs_ev = f"{100 * (grp['byte_strict_detected'] == False).mean():.1f}%"
-                    bo_ev = f"{100 * (grp['byte_or_detected'] == False).mean():.1f}%" if "byte_or_detected" in grp.columns and grp["byte_or_detected"].notna().any() else "-"
-                    yb_ev = f"{bs_ev}/{bo_ev}"
+                    bo_ev_1 = f"{100 * (grp['byte_or_detected'] == False).mean():.1f}%" if "byte_or_detected" in grp.columns and grp["byte_or_detected"].notna().any() else "-"
+                    yb_ev = f"{bs_ev}/{bo_ev_1}"
                 else:
                     yb_ev = "-"
-                return pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, f_mean, nm1_mean, yb_ev
+                return pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, f_mean, nm1_mean, yb_ev, div_str, bo_ev
 
             for mtype, grp in non_orig.groupby("type"):
-                pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, _, _, yb_ev = _calc_group_stats(grp)
-                agg_struct.add_row(str(mtype), str(len(grp)), pass_rate, p_raw, m1_d, f_norm, no_m1)
+                pass_rate, p_raw, m1_d, f_norm, no_m1, cos_r, cos_a, h_ev, ys_ev, yo_ev, _, _, yb_ev, div_str, _ = _calc_group_stats(grp)
+                agg_struct.add_row(str(mtype), str(len(grp)), pass_rate, p_raw, m1_d, f_norm, no_m1, div_str)
                 agg_evade.add_row(str(mtype), cos_r, cos_a, h_ev, ys_ev, yo_ev, yb_ev)
 
             disagg = non_orig.copy()
             for col in ("model", "prompt_profile"):
                 disagg[col] = disagg[col].fillna("-").astype(str) if col in disagg.columns else "-"
             for (mtype, mdl, pprof), grp in disagg.groupby(["type", "model", "prompt_profile"], dropna=False):
-                pass_rate, _, _, _, _, _, cos_a, _, _, yo_ev, f_mean, nm1_mean, _ = _calc_group_stats(grp)
+                pass_rate, _, _, _, _, _, cos_a, _, _, yo_ev, f_mean, nm1_mean, _, _, _ = _calc_group_stats(grp)
                 agg_ctrl.add_row(
                     str(mtype), str(mdl), str(pprof),
                     f"{len(grp)}({pass_rate})", f_mean, nm1_mean, f"{cos_a}/{yo_ev}"
                 )
 
+            foc_df = non_orig.copy()
+            foc_df["focus"] = foc_df["focus"].fillna("-").astype(str) if "focus" in foc_df.columns else "-"
+            for (mtype, foc_id), grp in foc_df.groupby(["type", "focus"], dropna=False):
+                pass_rate, p_raw, _, _, _, _, _, _, _, yo_ev, f_mean, nm1_mean, _, _, bo_ev = _calc_group_stats(grp)
+                f_lbl = f"f{foc_id}" if str(foc_id).isdigit() else str(foc_id)
+                agg_focus.add_row(
+                    str(mtype), f_lbl, f"{len(grp)}({pass_rate})", p_raw, f_mean, nm1_mean, f"{yo_ev} / {bo_ev}"
+                )
+
+            from src.paper_guide import render_threshold_notes
             console.print(agg_struct)
+            notes_3a = [
+                ("N & Pass%", "[dim]Số mẫu RETAIN đem đo và % đạt test (đều đã lọc ở Stage 2; Pass% >=60% tốt)[/]"),
+                ("Paper Raw & ±", "[dim]'TB ± Độ chênh'; không có ngưỡng cứng (lệ thuộc số lệnh chương trình gốc). Nếu B > A = các mẫu không đều, nên xem mức 50% (Median) và chấm ngưỡng ở No-m1 >=0.60[/]"),
+                ("m1 Dom%", "[dim]<30% đều nhiều mặt  |  30–70% vừa  |  >70% Paper Raw bị độ dài code chi phối[/]"),
+                ("No-m1 & FixNorm", "[dim]<0.25 đổi nhẹ  |  0.25–0.60 đổi vừa  |  >=0.60 đổi cấu trúc rõ[/]"),
+                ("DivRatio (R/F)", "[dim]>1.0x vượt mốc truyền thống  |  <=1.0x ngang hoặc thua truyền thống ('-' khi chưa chạy 1c)[/]"),
+            ]
+            if "paper_euclid_raw" in non_orig.columns and non_orig["paper_euclid_raw"].notna().any():
+                pr_vals = non_orig["paper_euclid_raw"].dropna()
+                if pr_vals.std(ddof=0) > pr_vals.mean():
+                    notes_3a.append((
+                        "Giải thích ± (3a)",
+                        f"[white]TB={pr_vals.mean():.2f}±{pr_vals.std(ddof=0):.2f} bị kéo vọt do không đều: "
+                        f"[bold]50% số mẫu chỉ <={pr_vals.median():.2f}[/], {int((pr_vals < 20).sum())}/{len(pr_vals)} mẫu <20, "
+                        f"nhưng có {int((pr_vals > 200).sum())} mẫu vọt >200 (tối đa {pr_vals.max():.2f})[/]",
+                    ))
+            render_threshold_notes(console, notes_3a)
+
             console.print(agg_evade)
+            render_threshold_notes(console, [
+                ("Cos(Raw) / Cos(App)", "[dim]Cos(Raw) bị nhiễu ld.so kéo ~1.0  |  Cos(App) >=0.950 = EDR hành vi vẫn bắt, <0.950 lệch nhẹ[/]"),
+                ("SHA256 Evade", "[dim]Bỏ qua khi chấm né (100% chỉ cần đổi tên file hoặc 1 byte)[/]"),
+                ("Str Strict / OR", "[dim]Strict (AND kiểu paper) dễ báo né; nhìn Str OR Ev: <20% né kém  |  20–50% TB  |  >=50% né tốt[/]"),
+                ("Byte S/OR Ev", "[dim]Quét byte mã máy ở .text (Byte OR: <20% né kém  |  20–50% TB  |  >=50% tầng nhị phân đổi sâu)[/]"),
+            ])
+
             console.print(agg_ctrl)
+            render_threshold_notes(console, [
+                ("N(Pass)", "[dim]Số mẫu đo theo từng cặp Model × Prompt và % đạt test (>=60% ổn định)[/]"),
+                ("FixNorm / No-m1", "[dim]<0.25 đổi nhẹ  |  0.25–0.60 đổi vừa  |  >=0.60 đổi cấu trúc rõ[/]"),
+                ("Cos / OR-Ev", "[dim]Cos(App) (<0.950 mới lệch hành vi OS) / Str OR Ev (>=50% né YARA chuỗi tốt)[/]"),
+            ])
+
+            console.print(agg_focus)
+            foc_items = [
+                ("N(Pass) & Paper Raw", "[dim]Focus như f3/f4 dễ có ± lớn do vài mẫu tách hàm/đổi nhánh làm m1 vọt cao hoặc rớt timeout[/]"),
+                ("FixNorm / No-m1", "[dim]<0.25 đổi nhẹ  |  0.25–0.60 đổi vừa  |  >=0.60 đổi cấu trúc rõ[/]"),
+                ("Str OR / Byte OR", "[dim]<20% né kém  |  20–50% trung bình  |  >=50% né tốt (tốt nhất khi Pass% cao + No-m1 >=0.60 + OR >=50%)[/]"),
+            ]
+            if "fixed_euclid_norm_no_m1" in foc_df.columns and foc_df["fixed_euclid_norm_no_m1"].notna().any():
+                foc_means = foc_df.groupby("focus")["fixed_euclid_norm_no_m1"].mean().dropna()
+                if not foc_means.empty:
+                    top_f = str(foc_means.idxmax())
+                    min_f = str(foc_means.idxmin())
+                    top_f_lbl = f"f{top_f}" if top_f.isdigit() else top_f
+                    min_f_lbl = f"f{min_f}" if min_f.isdigit() else min_f
+                    foc_items.append((
+                        "Hiện có (No-m1)",
+                        f"[white]Cao nhất ở [bold green]{top_f_lbl}[/] ({foc_means.max():.3f})  |  Thấp nhất ở [bold yellow]{min_f_lbl}[/] ({foc_means.min():.3f})[/]",
+                    ))
+            render_threshold_notes(console, foc_items)
         else:
             console.print("  [yellow]○ Mới chỉ có bản gốc ORIGINAL, chưa có biến thể/baseline nào được đo.[/]")
 
@@ -4537,6 +4669,13 @@ def cmd_report():
             avg_ld = f"{grp['loader_noise_pct'].mean():.1f}%" if "loader_noise_pct" in grp.columns and grp["loader_noise_pct"].notna().any() else "-"
             bm_tbl.add_row(str(src), str(len(grp)), orig_m1_str, max_fn, max_nm1, avg_mag, avg_ld)
         console.print(bm_tbl)
+        from src.paper_guide import render_threshold_notes
+        render_threshold_notes(console, [
+            ("Bins & Orig m1", "[dim]Bins = tổng số sample của benchmark đó (1 gốc + biến thể RETAIN)  |  Orig m1(F/P) = số lệnh file gốc (Fixed / lỗi Paper)[/]"),
+            ("Max FixN / No-m1", "[dim]>=0.60 có sample biến hình cấu trúc mạnh  |  <0.25 các sample vẫn gần bản gốc[/]"),
+            ("r2 Mag", "[dim]≈1.0x chính xác  |  >1.5x bị lỗi pdj của bài báo phóng đại giả m1[/]"),
+            ("Loader%", "[dim]<30% chương trình nhiều I/O  |  >=50% chương trình ít I/O nên đa số syscall là trình nạp ld.so/libc[/]"),
+        ])
 
         # Empirical findings
         findings = []
@@ -4565,7 +4704,64 @@ def cmd_report():
         if not non_orig.empty:
             findings.append("• [cyan]Kiểm soát biến nhiễu (Source vs Binary):[/] So sánh gộp bị nhiễu bởi model, prompt, input và giới hạn size tại chỗ (`new_size <= old_size`); xem bảng [bold]3c[/] và mục [bold]3.1 / 3.2[/] trong FINAL_SUMMARY.md.")
 
-        console.print(Panel("\n".join(findings), title="[bold cyan]5. Nhận Định Thực Nghiệm Tự Động[/]", box=box.ROUNDED))
+        console.print(Panel("\n".join(findings), title="[bold cyan]5a. Nhận Định Thực Nghiệm Tự Động[/]", box=box.ROUNDED))
+
+        # 5b. Live 3-step Decision Scorecard in plain Vietnamese
+        verdicts = []
+        if not df_ck.empty and "c5_gate" in df_ck.columns:
+            tot_ck = len(df_ck)
+            ret_ck = int((df_ck["c5_gate"] == "RETAIN").sum())
+            noop_ck = int((df_ck["c5_gate"] == "RETAIN (No-Op)").sum())
+            drop_ck = int((df_ck["c5_gate"] == "DROP").sum())
+            pass_pct = (100.0 * ret_ck / tot_ck) if tot_ck else 0.0
+            verdicts.append(
+                f"• [bold white]1) Đúng chức năng (RETAIN):[/] Đạt [bold green]{ret_ck}/{tot_ck} ({pass_pct:.1f}%)[/] mẫu hợp lệ đem đo "
+                f"(No-Op={noop_ck}, loại DROP={drop_ck}). [dim](Càng cao càng tốt; dưới 30% là hay sinh code lỗi)[/]"
+            )
+        if not non_orig.empty and "fixed_euclid_norm_no_m1" in non_orig.columns and non_orig["fixed_euclid_norm_no_m1"].notna().any():
+            avg_fix = non_orig["fixed_euclid_norm"].mean() if "fixed_euclid_norm" in non_orig.columns else 0.0
+            avg_nm1 = non_orig["fixed_euclid_norm_no_m1"].mean()
+            if avg_nm1 >= 0.60:
+                nm1_lbl = "[bold green]ĐỔI CẤU TRÚC RÕ[/]"
+            elif avg_nm1 >= 0.25:
+                nm1_lbl = "[bold yellow]ĐỔI VỪA PHẢI[/]"
+            else:
+                nm1_lbl = "[bold red]ĐỔI NHẸ (gần gốc)[/]"
+            has_ctrl = bool({"COMPILER_FLAG", "METAME"} & present_methods)
+            ctrl_note = (
+                "Xem DivRatio (> 1.0x = vượt truyền thống)"
+                if has_ctrl
+                else "[yellow]Chưa chạy 1c (baselines) ➔ chưa có mốc truyền thống để chia DivRatio[/]"
+            )
+            verdicts.append(
+                f"• [bold white]2) Đổi cấu trúc thực chất:[/] Fixed Norm=[bold cyan]{avg_fix:.3f}[/] | "
+                f"No-m1 Norm (bỏ độ dài m1)=[bold cyan]{avg_nm1:.3f}[/] ➔ {nm1_lbl} [dim](<0.25 nhẹ | 0.25–0.60 vừa | >=0.60 rõ)[/]. {ctrl_note}."
+            )
+        if not non_orig.empty and "or_critique_detected" in non_orig.columns and non_orig["or_critique_detected"].notna().any():
+            str_or_ev = 100.0 * (1.0 - non_orig["or_critique_detected"].mean())
+            byte_or_ev = (
+                100.0 * (1.0 - non_orig["byte_or_detected"].mean())
+                if "byte_or_detected" in non_orig.columns and non_orig["byte_or_detected"].notna().any()
+                else None
+            )
+            cos_app_str = (
+                f"{non_orig['ngram_3_cosine_app_only'].mean():.3f}"
+                if "ngram_3_cosine_app_only" in non_orig.columns and non_orig["ngram_3_cosine_app_only"].notna().any()
+                else "-"
+            )
+            b_ev_txt = f" | Byte OR Evade=[bold]{byte_or_ev:.1f}%[/]" if byte_or_ev is not None else ""
+            if str_or_ev >= 50.0:
+                ev_status = "[bold green]NÉ TỐT[/]"
+            elif str_or_ev >= 20.0:
+                ev_status = "[bold yellow]NÉ TRUNG BÌNH[/]"
+            else:
+                ev_status = "[bold red]NÉ KÉM (hầu hết vẫn bị bắt)[/]"
+            verdicts.append(
+                f"• [bold white]3) Khả năng né phát hiện:[/] Str OR Evade=[bold]{str_or_ev:.1f}%[/]{b_ev_txt} ➔ {ev_status}; "
+                f"Cos(App)={cos_app_str} [dim](gần 1.000 = giám sát hành vi EDR vẫn nhận ra)[/]"
+            )
+        if verdicts:
+            console.print(Panel("\n".join(verdicts), title="[bold green]5b. Chấm Điểm Nhanh Bộ Kết Quả Hiện Có (3 Câu Hỏi Cốt Lõi)[/]", box=box.ROUNDED))
     else:
         console.print("  [yellow]○ Chưa có dữ liệu đo lường Stage 3 / Stage 4 (metrics.csv & consolidated_evaluation.csv chưa tồn tại).[/]")
         console.print("  [dim]Gợi ý: Chạy '8 (traditional)' hoặc tuần tự '3a/3b/3c ➔ 4 ➔ 5 ➔ 6' để tạo báo cáo đầy đủ.[/]")
@@ -4589,7 +4785,46 @@ def cmd_report():
         art_lines.append("  [dim yellow]○ Chưa có[/] [white]Biểu đồ PNG (radar_*.png, divergence_comparison.png)[/]")
 
     console.print(Panel("\n".join(art_lines), title="[bold cyan]6. Tình Trạng File Báo Cáo & Biểu Đồ[/]", box=box.ROUNDED))
-    console.print("")
+    from src.paper_guide import get_report_legend_sections, render_legend_sections
+    render_legend_sections(console, "7. CHÚ THÍCH CHI TIẾT CÁC CHỈ SỐ & CÁCH ĐỌC THEO PAPER", get_report_legend_sections())
+    console.print("[dim]Mẹo: Chạy [bold cyan]inspect[/] để soi diff code & kết quả chi tiết từng mẫu, hoặc [bold cyan]flow[/] / [bold cyan]bm[/] để xem sơ đồ & dữ liệu paper.[/]\n")
+
+
+def cmd_flow():
+    """Render 2D Next-Gen dataflow diagram & paper methodology explanation."""
+    render_header()
+    from src.paper_guide import render_flow_diagram
+    return render_flow_diagram(console)
+
+
+def cmd_benchmarks():
+    """Render benchmark profiles, I/O contracts, transformation focuses, and safety scope."""
+    render_header()
+    from src.paper_guide import render_benchmark_guide
+    return render_benchmark_guide(console, SOURCE_DIR, TESTS_DIR, PROMPTS_DIR, BINARIES_DIR, RESULTS_DIR)
+
+
+def cmd_inspect(
+    sample: Optional[str] = None,
+    source: Optional[str] = None,
+    method: Optional[str] = None,
+    gate: Optional[str] = None,
+    interactive: bool = True,
+):
+    """Inspect individual variant diff, Phase 2 gate checklist, Radare2/strace metrics, and YARA hits."""
+    render_header()
+    from src.paper_guide import render_inspect_samples
+    return render_inspect_samples(
+        console,
+        source_dir=SOURCE_DIR,
+        variants_dir=VARIANTS_DIR,
+        results_dir=RESULTS_DIR,
+        query=sample,
+        source_filter=source,
+        method_filter=method,
+        gate_filter=gate,
+        interactive=interactive,
+    )
 
 
 def render_output_tree():
@@ -5029,29 +5264,32 @@ def cmd_interactive():
             border_style="yellow",
         ))
     menu_text = (
-        "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG & KIỂM TRA[/]\n"
-        "  [bold yellow]1[/] hoặc [bold white]config[/]    : Cấu hình Engine (Kaggle GPU vs API), Model & API Key/Token\n"
-        "  [bold yellow]2[/] hoặc [bold white]status[/]    : Xem Dashboard trạng thái toàn bộ pipeline nghiên cứu\n\n"
+        "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG, LUỒNG & DỮ LIỆU[/]\n"
+        "  [bold yellow]1[/]  hoặc [bold white]config[/]     : Cấu hình Engine (Kaggle GPU vs API), Model & API Key/Token\n"
+        "  [bold yellow]2[/]  hoặc [bold white]status[/]     : Xem Dashboard trạng thái toàn bộ pipeline nghiên cứu\n"
+        "  [bold yellow]f[/]  hoặc [bold white]flow[/]       : Sơ đồ luồng dữ liệu 1a/1b/1c ➔ 2 ➔ 3 ➔ 4 & lý giải paper\n"
+        "  [bold yellow]bm[/] hoặc [bold white]benchmarks[/] : Đặc tính 5 benchmark (Paper Core vs Extra), test & 5 Focus\n\n"
         "[bold cyan]BƯỚC 2: CHẠY THỰC NGHIỆM THEO THỨ TỰ (GIAI ĐOẠN 1 ➔ 4)[/]\n"
         "  [bold yellow]3a[/] hoặc [bold white]generate[/]   : [Phase 1a] Sinh biến thể mã C bằng LLM (Source-level)\n"
         "  [bold yellow]3b[/] hoặc [bold white]bin-llm[/]    : [Phase 1b] Biến đổi LLM trực tiếp mức Binary/ASM (Kaggle GPU / Local)\n"
         "  [bold yellow]3c[/] hoặc [bold white]baselines[/]  : [Phase 1c] Sinh baseline truyền thống (Compiler Flags + MetaMe, không LLM)\n"
         "  [bold yellow]4[/]  hoặc [bold white]validate[/]   : [Phase 2]  Biên dịch, Test chức năng & Checklist riêng từng loại\n"
-        "  [bold yellow]5[/]  hoặc [bold white]analyze[/]    : [Phase 3]  Đo 8 chỉ số Radare2 & Vết Syscall strace\n"
+        "  [bold yellow]5[/]  hoặc [bold white]analyze[/]    : [Phase 3]  Đo 8 chỉ số Radare2 & Vết Syscall strace (+ chú thích)\n"
         "  [bold yellow]6[/]  hoặc [bold white]evaluate[/]   : [Phase 4]  Tính khoảng cách Euclidean, Biểu đồ Radar & YARA\n\n"
         "[bold cyan]HOẶC CHẠY TỰ ĐỘNG / TIẾP TỤC LUỒNG (RUN-ALL & RESUME)[/]\n"
         "  [bold yellow]7[/]  hoặc [bold white]run-all[/]    : Tự động chạy toàn bộ chuỗi nghiên cứu (LLM + Traditional)\n"
         "  [bold yellow]8[/]  hoặc [bold white]traditional[/]: Chạy trọn gói Baseline truyền thống (3c ➔ 4 ➔ 5 ➔ 6, không cần LLM)\n"
         "  [bold yellow]r[/]  hoặc [bold white]resume[/]     : Kiểm tra pipeline đang dừng ở giai đoạn nào (1a..4 / Kaggle) & chạy tiếp\n\n"
-        "[bold cyan]CÔNG CỤ QUẢN LÝ OUTPUT, BÁO CÁO & ĐỒNG BỘ (CLEAN, REPORT & SYNC)[/]\n"
+        "[bold cyan]CÔNG CỤ QUẢN LÝ OUTPUT, SOI MẪU, BÁO CÁO & ĐỒNG BỘ[/]\n"
         "  [bold yellow]9[/]  hoặc [bold white]clean[/]      : Xem hiện trạng output đang có, xem tree & xóa toàn bộ/chọn lọc\n"
-        "  [bold yellow]10[/] hoặc [bold white]report[/]     : In báo cáo đánh giá tổng quát (đã chạy vs chưa có dữ liệu)\n"
+        "  [bold yellow]10[/] hoặc [bold white]report[/]     : In báo cáo đánh giá tổng quát (+ Focus breakdown & chú thích)\n"
+        "  [bold yellow]i[/]  hoặc [bold white]inspect[/]    : Soi chi tiết từng mẫu (Diff code .c, Gate C1..C5, R2, strace, YARA)\n"
         "  [bold yellow]11[/] hoặc [bold white]sync[/]       : Đồng bộ code/source/prompts/notebook lên GitHub (auto-sync chạy kèm sau 3a/3b/6/7/8)\n\n"
         "[dim]TIỆN ÍCH:[/] [cyan]remote[/] (kiểm tra/pull Git)  |  [cyan]watch[/] (realtime 20s)  |  [cyan]deps[/] (cài gói)  |  [cyan]reload[/] (chạy lại CLI)  |  [cyan]clear[/]  |  [cyan]exit[/]"
     )
     console.print(Panel(
         menu_text,
-        title="[bold cyan]Interactive Shell (REPL) - Chọn mã lệnh (1, 2, 3a-3c, 4-8, r, 9-11) hoặc tên lệnh[/]",
+        title="[bold cyan]Interactive Shell (REPL) - Chọn mã lệnh (1, 2, f, bm, 3a-3c, 4-8, r, 9-11, i) hoặc tên lệnh[/]",
         box=box.ROUNDED,
         border_style="cyan"
     ))
@@ -5103,6 +5341,12 @@ def cmd_interactive():
                     cmd_config()
                 elif base_cmd in ["2", "status"]:
                     cmd_status()
+                elif base_cmd in ["f", "flow"]:
+                    cmd_flow()
+                elif base_cmd in ["bm", "benchmarks", "benchmark", "datasets", "ds"]:
+                    cmd_benchmarks()
+                elif base_cmd in ["i", "inspect"]:
+                    cmd_inspect(sample=(" ".join(parts[1:]).strip() or None), interactive=True)
                 elif base_cmd in ["3a", "3", "generate"]:
                     cmd_generate()
                 elif base_cmd in ["r", "3r", "resume"]:
@@ -5189,6 +5433,19 @@ def main():
     # status
     subparsers.add_parser("status", help="Show pipeline dashboard & active environment")
 
+    # flow
+    subparsers.add_parser("flow", help="Render 2D Next-Gen dataflow diagram & paper methodology explanations")
+
+    # benchmarks / datasets
+    subparsers.add_parser("benchmarks", aliases=["datasets", "ds"], help="Show C benchmark profiles, I/O contracts, 5 focuses & paper rationale")
+
+    # inspect
+    insp_p = subparsers.add_parser("inspect", help="Inspect individual variant code diff, Phase 2 gate, Radare2/strace, and YARA hits")
+    insp_p.add_argument("--sample", help="Sample name, substring, or index (#)")
+    insp_p.add_argument("--source", help="Filter by benchmark source (e.g. calcolatrice, crypto_aes, rest_api)")
+    insp_p.add_argument("--method", help="Filter by method (LLM, COMPILER_FLAG, METAME, BINARY_LLM)")
+    insp_p.add_argument("--gate", help="Filter by Phase 2 gate (RETAIN, DROP, No-Op)")
+
     # auth
     auth_p = subparsers.add_parser("auth", help="Configure Kaggle or Commercial API credentials")
     auth_p.add_argument("--username", help="Kaggle username")
@@ -5246,6 +5503,18 @@ def main():
         return
     elif args.subcommand == "status":
         cmd_status()
+    elif args.subcommand == "flow":
+        cmd_flow()
+    elif args.subcommand in ["benchmarks", "datasets", "ds"]:
+        cmd_benchmarks()
+    elif args.subcommand == "inspect":
+        cmd_inspect(
+            sample=args.sample,
+            source=args.source,
+            method=args.method,
+            gate=args.gate,
+            interactive=(not args.batch and sys.stdin.isatty()),
+        )
     elif args.subcommand == "auth":
         cmd_auth(args.username, args.key)
     elif args.subcommand == "config":

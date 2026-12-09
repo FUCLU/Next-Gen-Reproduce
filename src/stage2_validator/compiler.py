@@ -14,7 +14,7 @@ LIB_FLAGS = {
     "rest_api": ["-lmicrohttpd"],
     "testapi": ["-lcurl"],
     "algorithms": ["-lm"],
-    "hello": []
+    "simple_add": []
 }
 
 

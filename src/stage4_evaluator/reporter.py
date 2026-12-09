@@ -105,7 +105,7 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
         "**Reference Paper:** Coppolino et al., *Knowledge-Based Systems* 344 (2026) 116056\n",
         "---",
         "## 1. Executive Summary & Experimental Scope",
-        "- **Ethical & Safety Boundary:** 100% benign toy C benchmarks (`calcolatrice`, `crypto_aes`, `rest_api`, `algorithms`, `hello`). Zero live malware payloads.",
+        "- **Ethical & Safety Boundary:** 100% benign toy C benchmarks (`calcolatrice`, `crypto_aes`, `rest_api`, `algorithms`, `simple_add`). Zero live malware payloads.",
         "- **Evaluated Paradigms:** Baseline (`gcc -O2`), Non-LLM Traditional Baselines (`Compiler Optimization Flags`, `MetaMe`), and LLM-Driven Source Variants (if generated).",
     ]
 
@@ -169,13 +169,26 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                 or_ev = f"{round(100 * (grp['or_critique_detected'] == False).mean(), 1)}%" if "or_critique_detected" in grp.columns and grp["or_critique_detected"].notna().any() else "-"
                 byte_s_ev = f"{round(100 * (grp['byte_strict_detected'] == False).mean(), 1)}%" if "byte_strict_detected" in grp.columns and grp["byte_strict_detected"].notna().any() else "-"
                 byte_o_ev = f"{round(100 * (grp['byte_or_detected'] == False).mean(), 1)}%" if "byte_or_detected" in grp.columns and grp["byte_or_detected"].notna().any() else "-"
+                div_r = "-"
+                if "div_ratio_vs_baseline_raw" in grp.columns:
+                    pos_r = grp["div_ratio_vs_baseline_raw"].dropna()
+                    pos_r = pos_r[pos_r > 0]
+                    if not pos_r.empty:
+                        div_r = f"{pos_r.mean():.2f}x"
+                div_f = "-"
+                if "div_ratio_vs_baseline_fixed" in grp.columns:
+                    pos_f = grp["div_ratio_vs_baseline_fixed"].dropna()
+                    pos_f = pos_f[pos_f > 0]
+                    if not pos_f.empty:
+                        div_f = f"{pos_f.mean():.2f}x"
                 return {
                     "Count": len(grp),
                     "Func Pass": pass_rate,
-                    "Paper Raw Euclid (Mean±Std)": f"{grp['paper_euclid_raw'].mean():.2f} ± {grp['paper_euclid_raw'].std(ddof=0):.2f}" if "paper_euclid_raw" in grp.columns else "-",
-                    "m1 Dom%": f"{grp['paper_m1_dominance_pct'].mean():.1f}%" if "paper_m1_dominance_pct" in grp.columns else "-",
-                    "Fixed Norm Euclid": f"{grp['fixed_euclid_norm'].mean():.3f} ± {grp['fixed_euclid_norm'].std(ddof=0):.3f}" if "fixed_euclid_norm" in grp.columns else "-",
-                    "No-m1 Norm Euclid": f"{grp['fixed_euclid_norm_no_m1'].mean():.3f} ± {grp['fixed_euclid_norm_no_m1'].std(ddof=0):.3f}" if "fixed_euclid_norm_no_m1" in grp.columns else "-",
+                    "Paper Raw Euclid (Mean±Std)": f"{grp['paper_euclid_raw'].mean():.2f} ± {grp['paper_euclid_raw'].std(ddof=0):.2f}" if "paper_euclid_raw" in grp.columns and grp["paper_euclid_raw"].notna().any() else "-",
+                    "m1 Dom%": f"{grp['paper_m1_dominance_pct'].mean():.1f}%" if "paper_m1_dominance_pct" in grp.columns and grp["paper_m1_dominance_pct"].notna().any() else "-",
+                    "Fixed Norm Euclid": f"{grp['fixed_euclid_norm'].mean():.3f} ± {grp['fixed_euclid_norm'].std(ddof=0):.3f}" if "fixed_euclid_norm" in grp.columns and grp["fixed_euclid_norm"].notna().any() else "-",
+                    "No-m1 Norm Euclid": f"{grp['fixed_euclid_norm_no_m1'].mean():.3f} ± {grp['fixed_euclid_norm_no_m1'].std(ddof=0):.3f}" if "fixed_euclid_norm_no_m1" in grp.columns and grp["fixed_euclid_norm_no_m1"].notna().any() else "-",
+                    "DivRatio (Raw/Fix)": f"{div_r} / {div_f}",
                     "Syscall Cos (Raw/App)": (
                         f"{grp['ngram_3_similarity_to_base'].mean():.3f} / {grp['ngram_3_cosine_app_only'].mean():.3f}"
                         if "ngram_3_similarity_to_base" in grp.columns and grp["ngram_3_similarity_to_base"].notna().any() else "-"
@@ -226,6 +239,21 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                         **_agg_group_metrics(grp),
                     })
                 lines.append(_df_to_md(pd.DataFrame(src_rows)))
+
+            # Section 3.3: Focus Strategy Sensitivity (Method x Focus)
+            if "focus" in non_orig.columns:
+                foc_df = non_orig.copy()
+                foc_df["focus"] = foc_df["focus"].fillna("-").astype(str)
+                lines.append("")
+                lines.append("### 3.3 Transformation Strategy Breakdown (Method × Focus)")
+                foc_rows = []
+                for (mtype, foc_id), grp in foc_df.groupby(["type", "focus"], dropna=False):
+                    foc_rows.append({
+                        "Method": mtype,
+                        "Focus": f"f{foc_id}" if str(foc_id).isdigit() else str(foc_id),
+                        **_agg_group_metrics(grp),
+                    })
+                lines.append(_df_to_md(pd.DataFrame(foc_rows)))
         else:
             lines.append("- *Only ORIGINAL baselines exist so far; run traditional baselines or LLM generation to compare.*")
     lines.append("")
@@ -234,11 +262,12 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
     lines.append("## 4. Per-Benchmark Detailed Metrics & Divergence")
     if not merged.empty:
         detail_cols = [
-            "binary", "type", "model", "test_status",
+            "binary", "type", "model", "prompt_profile", "focus", "test_status",
             "fixed_m1", "paper_m1", "r2_m1_magnification", "delta_fixed_m1_pct",
             "fixed_m6", "fixed_m7",
             "paper_euclid_raw", "paper_m1_dominance_pct",
             "fixed_euclid_norm", "fixed_euclid_norm_no_m1", "fixed_cosine_dist",
+            "div_ratio_vs_baseline_raw", "div_ratio_vs_baseline_fixed",
             "total_syscalls", "loader_noise_pct", "ngram_3_similarity_to_base", "ngram_3_cosine_app_only",
             "hash_changed_vs_base", "strict_detected", "or_critique_detected",
             "byte_strict_detected", "byte_or_detected"
@@ -298,7 +327,7 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                 f"5. **Signature vs. Hash Evasion:** While **{round(100 * non_orig['hash_changed_vs_base'].mean(), 1)}%** of non-original binaries changed SHA-256 hash (trivially evading hash-based checks), dynamic per-ORIGINAL YARA string/import signatures still detected **{round(100 * non_orig['strict_detected'].mean(), 1)}%** (Strict) and **{round(100 * non_orig['or_critique_detected'].mean(), 1)}%** (OR-rule).{byte_msg}"
             )
         lines.append(
-            "6. **Threats to Validity (Source vs. Binary Confounding Factors):** Aggregate `LLM` vs. `BINARY_LLM` averages can be confounded by model family/size, prompt strategy (`codegenome` vs. `cot_strict`), per-program complexity, and binary in-place byte-size limits (`new_size <= old_size`). Always compare levels within matched cells in **Section 3.1 (`Method × Model × Prompt Profile`)** and **Section 3.2 (`Source × Method`)**."
+            "6. **Threats to Validity (Source vs. Binary Confounding Factors):** Aggregate `LLM` vs. `BINARY_LLM` averages can be confounded by model family/size, prompt strategy (`codegenome` vs. `cot_strict`), per-program complexity, and binary in-place byte-size limits (`new_size <= old_size`). Always compare levels within matched cells in **Section 3.1 (`Method × Model × Prompt Profile`)**, **Section 3.2 (`Source × Method`)**, and **Section 3.3 (`Method × Focus`)**."
         )
     else:
         lines.append("- *Run Stage 3 and Stage 4 to populate empirical findings.*")
@@ -308,8 +337,18 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
         "## 6. Generated Artifacts",
         "- `consolidated_evaluation.csv`: Master merged dataset (all static, dynamic, distance, test, and YARA columns).",
         "- `metrics.csv`, `distance_matrix.csv`, `pairwise_matrix_<source>.csv`, `syscall_traces.csv`, `yara_detection.csv`.",
-        "- `radar_<source>.png` & `divergence_comparison.png` (visualizations)."
+        "- `radar_<source>.png` & `divergence_comparison.png` (visualizations).",
+        "",
+        "## 7. Metrics & Methodology Glossary (Chú thích chỉ số & Cách đọc theo Paper)",
     ])
+    try:
+        from src.paper_guide import get_report_legend_sections
+        for sec_title, items, _ in get_report_legend_sections():
+            lines.append(f"\n### {sec_title}")
+            for term, desc in items:
+                lines.append(f"- **{term}:** {desc}")
+    except Exception:
+        pass
 
     content = "\n".join(lines)
     with open(output_md_path, "w", encoding="utf-8") as f:

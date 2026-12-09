@@ -11,7 +11,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 
 from cli import (
-    cmd_status, cmd_baselines, cmd_binary_llm, cmd_generate, cmd_resume,
+    cmd_status, cmd_flow, cmd_benchmarks, cmd_inspect,
+    cmd_baselines, cmd_binary_llm, cmd_generate, cmd_resume,
     cmd_validate, cmd_analyze, cmd_evaluate, cmd_report, cmd_sync, cmd_interactive,
 )
 
@@ -23,10 +24,13 @@ def main():
     )
     parser.add_argument(
         "--step",
-        choices=["status", "baselines", "bin-llm", "generate", "resume", "validate", "analyze", "evaluate", "report", "sync", "traditional", "all"],
+        choices=["status", "flow", "benchmarks", "inspect", "baselines", "bin-llm", "generate", "resume", "validate", "analyze", "evaluate", "report", "sync", "traditional", "all"],
         default="status",
         help="Pipeline phase to execute (default: status)\n"
              "  status      : View system & research phase dashboard\n"
+             "  flow        : View 2D dataflow diagram & paper methodology explanations\n"
+             "  benchmarks  : View C benchmark profiles, test contracts & 5 focus strategies\n"
+             "  inspect     : Inspect sample-level code diff, Phase 2 gate, metrics & YARA\n"
              "  generate    : Phase 1a - LLM Metamorphic variant generation (Source-level)\n"
              "  bin-llm     : Phase 1b - Exploratory Binary-Level LLM Mutation (Kaggle GPU / Local)\n"
              "  baselines   : Phase 1c - Non-LLM Traditional Baselines (Compiler Flags + MetaMe)\n"
@@ -54,6 +58,12 @@ def main():
 
     if args.step == "status":
         cmd_status()
+    elif args.step == "flow":
+        cmd_flow()
+    elif args.step == "benchmarks":
+        cmd_benchmarks()
+    elif args.step == "inspect":
+        cmd_inspect(interactive=(not args.batch))
     elif args.step == "baselines":
         cmd_baselines(auto_confirm=True, target_mode=args.targets)
     elif args.step == "bin-llm":
