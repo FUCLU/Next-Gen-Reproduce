@@ -1,5 +1,5 @@
 {
-  "id": "luhngfuc/nextgen-generator",
+  "id": "YOUR_KAGGLE_USERNAME/nextgen-generator",
   "title": "nextgen-generator",
   "code_file": "kaggle_generator.ipynb",
   "language": "python",
@@ -9,7 +9,7 @@
   "enable_tpu": false,
   "enable_internet": true,
   "dataset_sources": [
-    "luhngfuc/nextgen-variants-checkpoint"
+    "YOUR_KAGGLE_USERNAME/nextgen-variants-checkpoint"
   ],
   "competition_sources": [],
   "kernel_sources": [],

@@ -37,6 +37,7 @@ console = Console()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NOTEBOOKS_DIR = os.path.join(BASE_DIR, "notebooks")
+KAGGLE_STAGING_DIR = os.path.join(NOTEBOOKS_DIR, ".kaggle_build")
 VARIANTS_DIR = os.path.join(BASE_DIR, "variants")
 BINARIES_DIR = os.path.join(BASE_DIR, "binaries")
 RESULTS_DIR = os.path.join(BASE_DIR, "results")
@@ -201,45 +202,98 @@ def compute_notebook_logic_sha256(nb: dict) -> str:
     return h.hexdigest()[:16]
 
 
-def sync_notebook_checkpoint_config(nb_path: str = None, cfg: dict = None, dataset_id: str = None) -> str:
-    """Ensure JOB_CONFIG in kaggle_generator.ipynb carries checkpoint settings and notebook_logic_sha256."""
-    if nb_path is None:
-        nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
+def stage_kaggle_push_bundle(
+    cfg: dict = None,
+    payload_data: dict = None,
+    job_data: dict = None,
+    dataset_id: str = None,
+) -> tuple:
+    """
+    Build an isolated, gitignored staging folder (notebooks/.kaggle_build/) containing
+    per-user kernel-metadata.json + rendered kaggle_generator.ipynb without mutating the
+    tracked template notebook in notebooks/.
+    Returns (staging_dir, logic_hash, run_signature).
+    """
+    import re
+    import shutil
+
     if cfg is None:
         cfg = load_config()
-    if not os.path.exists(nb_path):
-        return ""
+    src_nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
+    if not os.path.exists(src_nb_path):
+        return NOTEBOOKS_DIR, "", ""
 
-    with open(nb_path, "r", encoding="utf-8") as f:
+    ds_id = dataset_id or get_checkpoint_dataset_id(cfg)
+    sync_kernel_metadata(cfg, extra_dataset_sources=[ds_id] if ds_id else None)
+
+    with open(src_nb_path, "r", encoding="utf-8") as f:
         nb = json.load(f)
 
     logic_hash = compute_notebook_logic_sha256(nb)
     user = cfg.get("kaggle", {}).get("username", "luhngfuc").strip() or "luhngfuc"
-    ckpt_ds = dataset_id or get_checkpoint_dataset_id(cfg)
     interval_sec = int(cfg.get("checkpoint_interval_seconds", 180))
     every_n = int(cfg.get("checkpoint_every_n", 5))
+    run_signature = ""
 
-    import re
     for cell in nb.get("cells", []):
         joined = "".join(cell.get("source", []))
-        m_job = re.search(r"JOB_CONFIG\s*=\s*(\{.*?\n\})", joined, flags=re.DOTALL)
-        if m_job:
-            try:
-                job_data = json.loads(m_job.group(1))
-            except Exception:
-                continue
-            job_data["kaggle_username"] = user
-            job_data["checkpoint_dataset"] = ckpt_ds
-            job_data["checkpoint_interval_seconds"] = interval_sec
-            job_data["checkpoint_every_n"] = every_n
-            job_data["notebook_logic_sha256"] = logic_hash
-            new_job_str = f"JOB_CONFIG = {json.dumps(job_data, indent=2)}"
-            joined = joined[:m_job.start()] + new_job_str + joined[m_job.end():]
-            cell["source"] = [l + "\n" for l in joined.splitlines()]
-            break
+        if "PAYLOAD = {" not in joined and "JOB_CONFIG = {" not in joined:
+            continue
 
-    with open(nb_path, "w", encoding="utf-8") as f:
+        if payload_data is not None and job_data is not None:
+            full_job = dict(job_data)
+            full_job.update({
+                "kaggle_username": user,
+                "checkpoint_dataset": ds_id,
+                "checkpoint_interval_seconds": interval_sec,
+                "checkpoint_every_n": every_n,
+                "notebook_logic_sha256": logic_hash,
+            })
+            run_signature = compute_run_signature(payload_data, full_job)
+            repl_payload = f"PAYLOAD = {json.dumps(payload_data, indent=2)}\n\n"
+            repl_job = f"JOB_CONFIG = {json.dumps(full_job, indent=2)}\n\n"
+            anchor_top = "console = Console()\n"
+            anchor_bot = 'BASE_DIR = "/kaggle/working"'
+            top_idx = joined.find(anchor_top)
+            bot_idx = joined.find(anchor_bot)
+            if top_idx != -1 and bot_idx != -1:
+                head = joined[:top_idx + len(anchor_top)] + "\n"
+                tail = joined[bot_idx:]
+                joined = head + repl_payload + repl_job + tail
+            else:
+                joined = re.sub(r"PAYLOAD\s*=\s*\{.*?\n\}\n", lambda m: repl_payload, joined, flags=re.DOTALL)
+                joined = re.sub(r"JOB_CONFIG\s*=\s*\{.*?\n\}\n", lambda m: repl_job, joined, flags=re.DOTALL)
+            cell["source"] = [l + "\n" for l in joined.splitlines()]
+        else:
+            m_job = re.search(r"JOB_CONFIG\s*=\s*(\{.*?\n\})", joined, flags=re.DOTALL)
+            if m_job:
+                try:
+                    existing_job = json.loads(m_job.group(1))
+                    existing_job["kaggle_username"] = user
+                    existing_job["checkpoint_dataset"] = ds_id
+                    existing_job["checkpoint_interval_seconds"] = interval_sec
+                    existing_job["checkpoint_every_n"] = every_n
+                    existing_job["notebook_logic_sha256"] = logic_hash
+                    new_job_str = f"JOB_CONFIG = {json.dumps(existing_job, indent=2)}"
+                    joined = joined[:m_job.start()] + new_job_str + joined[m_job.end():]
+                    cell["source"] = [l + "\n" for l in joined.splitlines()]
+                except Exception:
+                    pass
+        break
+
+    os.makedirs(KAGGLE_STAGING_DIR, exist_ok=True)
+    if os.path.exists(METADATA_PATH):
+        shutil.copy2(METADATA_PATH, os.path.join(KAGGLE_STAGING_DIR, "kernel-metadata.json"))
+    with open(os.path.join(KAGGLE_STAGING_DIR, "kaggle_generator.ipynb"), "w", encoding="utf-8") as f:
         json.dump(nb, f, indent=1)
+    return KAGGLE_STAGING_DIR, logic_hash, run_signature
+
+
+def sync_notebook_checkpoint_config(nb_path: str = None, cfg: dict = None, dataset_id: str = None) -> str:
+    """Stage notebook with current checkpoint config into notebooks/.kaggle_build/ without mutating tracked files."""
+    if nb_path and os.path.abspath(nb_path) != os.path.abspath(os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")):
+        return compute_notebook_logic_sha256(json.load(open(nb_path, "r", encoding="utf-8"))) if os.path.exists(nb_path) else ""
+    _, logic_hash, _ = stage_kaggle_push_bundle(cfg=cfg, dataset_id=dataset_id)
     return logic_hash
 
 
@@ -556,23 +610,23 @@ def setup_auth(key: str, username: str = None):
 
 
 def push_notebook():
-    """Push notebook to Kaggle GPU via Kaggle CLI, syncing checkpoint dataset metadata first."""
+    """Push notebook to Kaggle GPU via Kaggle CLI using isolated gitignored staging folder."""
     cfg = load_config()
     ds_id, ds_ok = ensure_checkpoint_dataset(cfg)
     kernel_id = sync_kernel_metadata(cfg, extra_dataset_sources=[ds_id] if ds_ok else None)
-    logic_hash = sync_notebook_checkpoint_config(cfg=cfg, dataset_id=ds_id)
+    push_dir, logic_hash, _ = stage_kaggle_push_bundle(cfg=cfg, dataset_id=ds_id)
     console.print(Panel(
         f"[bold cyan]Pushing Notebook to Kaggle GPU...[/]\n"
         f"Target Kernel: [yellow]{kernel_id}[/]\n"
         f"Checkpoint Dataset: [green]{ds_id}[/] ({'mounted' if ds_ok else 'will create on run'})\n"
         f"Logic Hash: [dim]{logic_hash or 'N/A'}[/]\n"
-        f"Source: [cyan]{NOTEBOOKS_DIR}[/]",
+        f"Staged Source: [cyan]{push_dir}[/]",
         title="Kaggle Kernels Push",
         border_style="cyan"
     ))
 
     with console.status("[bold green]Uploading code and metadata to Kaggle...", spinner="dots"):
-        res = subprocess.run(get_kaggle_cmd() + ["kernels", "push", "-p", NOTEBOOKS_DIR], capture_output=True, text=True, env=get_kaggle_env())
+        res = subprocess.run(get_kaggle_cmd() + ["kernels", "push", "-p", push_dir], capture_output=True, text=True, env=get_kaggle_env())
 
     if res.returncode == 0:
         console.print(f"[bold green]✔ Kernel pushed successfully![/]\n[dim]{res.stdout.strip()}[/]")

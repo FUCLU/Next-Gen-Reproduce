@@ -313,7 +313,7 @@ def load_config() -> dict:
     """Load configuration from config.json with robust defaults."""
     default_cfg = {
         "kaggle": {
-            "username": "luhngfuc",
+            "username": "",
             "key": ""
         },
         "engine": "kaggle_gpu",  # 'kaggle_gpu' or 'commercial_api'
@@ -2543,7 +2543,7 @@ def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
     
     cur_engine = cfg.get("engine", "kaggle_gpu")
     cur_model = cfg.get("model", "qwen2.5-coder:7b")
-    cur_k_user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+    cur_k_user = (cfg.get("kaggle", {}).get("username") or "").strip()
     has_k_key = bool(cfg.get("kaggle", {}).get("key"))
     cur_provider = cfg.get("api_provider", "openrouter")
     has_api_key = bool(cfg.get("api_key"))
@@ -3302,14 +3302,48 @@ def _dispatch_kaggle_notebook_job(
     """Shared Kaggle GPU notebook packager, GitHub/Kaggle pusher, and pull/watch/pause handler for Phase 1a & 1b."""
     from manage_kaggle import (
         ensure_checkpoint_dataset,
-        compute_notebook_logic_sha256,
-        compute_run_signature,
+        stage_kaggle_push_bundle,
         pull_results,
         watch_kernel,
         inspect_checkpoint_sources,
     )
 
-    user = cfg.get("kaggle", {}).get("username", "luhngfuc")
+    user = (cfg.get("kaggle", {}).get("username") or "").strip()
+    k_key = (cfg.get("kaggle", {}).get("key") or "").strip()
+    if not user or not k_key:
+        k_json = os.path.expanduser("~/.kaggle/kaggle.json")
+        if os.path.exists(k_json):
+            try:
+                with open(k_json, "r", encoding="utf-8") as kf:
+                    kd = json.load(kf)
+                user = user or str(kd.get("username") or "").strip()
+                k_key = k_key or str(kd.get("key") or "").strip()
+            except Exception:
+                pass
+    if not user or not k_key:
+        console.print(Panel(
+            "[bold yellow]Chưa có thông tin đăng nhập Kaggle trên máy này.[/]\n"
+            "[dim]Cấu hình Kaggle được lưu cục bộ trong config.json & notebooks/kernel-metadata.json (không đẩy lên GitHub).[/]",
+            title="[bold yellow]Thiết Lập Kaggle Lần Đầu[/]",
+            box=box.ROUNDED,
+            border_style="yellow",
+        ))
+        while not user:
+            u_in = Prompt.ask("Nhập Kaggle Username ([dim]'back' để hủy[/])").strip()
+            if u_in.lower() in ["back", "b", "0"]:
+                return False
+            user = u_in
+        while not k_key:
+            k_in = Prompt.ask("Nhập Kaggle API Key / Token ([dim]'back' để hủy[/])", password=True).strip()
+            if k_in.lower() in ["back", "b", "0"]:
+                return False
+            k_key = k_in
+        cfg.setdefault("kaggle", {})
+        cfg["kaggle"]["username"] = user
+        cfg["kaggle"]["key"] = k_key
+        save_config(cfg)
+        get_kaggle_env(cfg)
+
     ckpt_ds, ds_ok = ensure_checkpoint_dataset(cfg)
     kernel_id = sync_kernel_metadata(cfg, extra_dataset_sources=[ckpt_ds] if ds_ok else None)
     ckpt_interval = int(cfg.get("checkpoint_interval_seconds", 180))
@@ -3322,64 +3356,33 @@ def _dispatch_kaggle_notebook_job(
         f"[bold cyan]Checkpoint Dataset:[/] [green]{ckpt_ds}[/] [dim](sync mỗi {ckpt_interval}s hoặc {ckpt_every_n} items; auto-reset nếu đổi mode/model/notebook)[/]\n"
         f"[bold cyan]Model:[/] [bold yellow]{cfg.get('model')}[/]\n"
         f"{summary_body}\n"
-        f"[dim]Quy trình: Đồng bộ cấu hình ➔ Đẩy GitHub ➔ Chạy trên Kaggle GPU ➔ Tải kết quả về[/]"
+        f"[dim]Quy trình: Đóng gói staging (gitignored) ➔ Đẩy lên Kaggle GPU ➔ Tải kết quả về[/]"
     )
     console.print(Panel(summary_panel, title=panel_title, box=box.ROUNDED))
 
-    # 1. Đóng gói payload & job_config vào kaggle_generator.ipynb
+    # 1. Đóng gói payload & job_config vào thư mục staging bị gitignore (không làm bẩn notebook template trên GitHub)
+    push_dir = NOTEBOOKS_DIR
     try:
-        nb_path = os.path.join(NOTEBOOKS_DIR, "kaggle_generator.ipynb")
-        if os.path.exists(nb_path):
-            with open(nb_path, "r", encoding="utf-8") as f:
-                nb = json.load(f)
-
-            logic_sha256 = compute_notebook_logic_sha256(nb)
-            full_job = dict(job_data)
-            full_job.update({
-                "mode": job_mode,
-                "kaggle_username": user,
-                "checkpoint_dataset": ckpt_ds,
-                "checkpoint_interval_seconds": ckpt_interval,
-                "checkpoint_every_n": ckpt_every_n,
-                "notebook_logic_sha256": logic_sha256,
-            })
-            run_signature = compute_run_signature(payload_data, full_job)
-
-            for cell in nb.get("cells", []):
-                joined = "".join(cell.get("source", []))
-                if "PAYLOAD = {" in joined or "JOB_CONFIG = {" in joined:
-                    repl_payload = f"PAYLOAD = {json.dumps(payload_data, indent=2)}\n\n"
-                    repl_job = f"JOB_CONFIG = {json.dumps(full_job, indent=2)}\n\n"
-                    anchor_top = "console = Console()\n"
-                    anchor_bot = 'BASE_DIR = "/kaggle/working"'
-                    top_idx = joined.find(anchor_top)
-                    bot_idx = joined.find(anchor_bot)
-                    if top_idx != -1 and bot_idx != -1:
-                        head = joined[:top_idx + len(anchor_top)] + "\n"
-                        tail = joined[bot_idx:]
-                        joined = head + repl_payload + repl_job + tail
-                        cell["source"] = [l + "\n" for l in joined.splitlines()]
-                        break
-                    else:
-                        joined = re.sub(r'PAYLOAD\s*=\s*\{.*?\n\}\n', lambda m: repl_payload, joined, flags=re.DOTALL)
-                        joined = re.sub(r'JOB_CONFIG\s*=\s*\{.*?\n\}\n', lambda m: repl_job, joined, flags=re.DOTALL)
-                        cell["source"] = [l + "\n" for l in joined.splitlines()]
-                        break
-
-            with open(nb_path, "w", encoding="utf-8") as f:
-                json.dump(nb, f, indent=1)
-            console.print(f"[bold green]✔ Đã cập nhật Notebook (mode=[magenta]{job_mode}[/]):[/] [cyan]{commit_label}[/] | [dim]sig={run_signature}[/]")
+        staged_job = dict(job_data)
+        staged_job["mode"] = job_mode
+        push_dir, _, run_signature = stage_kaggle_push_bundle(
+            cfg=cfg,
+            payload_data=payload_data,
+            job_data=staged_job,
+            dataset_id=ckpt_ds,
+        )
+        console.print(f"[bold green]✔ Đã đóng gói Notebook vào staging (mode=[magenta]{job_mode}[/]):[/] [cyan]{commit_label}[/] | [dim]sig={run_signature}[/]")
     except Exception as e:
-        console.print(f"[bold yellow]Lưu ý cập nhật notebook:[/] {e}")
+        console.print(f"[bold yellow]Lưu ý đóng gói notebook staging:[/] {e}")
 
-    # 2. Tự động commit và đẩy mọi thay đổi lên GitHub
+    # 2. Chỉ sync GitHub nếu có sửa code/source/prompts thật (cấu hình Kaggle cá nhân đã tách khỏi Git)
     console.print("")
-    console.print(Rule("[bold cyan]Tự động đồng bộ lên GitHub & Kaggle GPU[/]", align="left", style="cyan"))
-    _sync_github_repo(reason=f"({job_mode}) update {commit_label} and Kaggle notebook")
+    console.print(Rule("[bold cyan]Đồng bộ mã nguồn (nếu có) & Đẩy Kaggle GPU[/]", align="left", style="cyan"))
+    _sync_github_repo(reason=f"({job_mode}) update {commit_label}")
 
-    # 3. Tự động đẩy notebook mới nhất lên Kaggle GPU
+    # 3. Tự động đẩy notebook từ thư mục staging lên Kaggle GPU
     k_env = get_kaggle_env(cfg)
-    k_cmd = get_kaggle_cmd() + ["kernels", "push", "-p", NOTEBOOKS_DIR]
+    k_cmd = get_kaggle_cmd() + ["kernels", "push", "-p", push_dir]
     with console.status("[bold green]Đang tự động đẩy notebook mới nhất lên Kaggle GPU...", spinner="dots"):
         p = subprocess.run(k_cmd, capture_output=True, text=True, env=k_env)
     if p.returncode == 0:

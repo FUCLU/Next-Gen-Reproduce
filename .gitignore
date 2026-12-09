@@ -13,6 +13,10 @@ secrets/
 rebuild_notebook.py
 *.tmp
 
+# Per-user Kaggle runtime metadata & staged push folder
+notebooks/kernel-metadata.json
+notebooks/.kaggle_build/
+
 # Runtime & Generated Data
 variants/*
 !variants/.gitkeep
