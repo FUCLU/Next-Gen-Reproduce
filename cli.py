@@ -698,7 +698,7 @@ def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> boo
         return False
 
     try:
-        git_st = _run_git(git_bin, ["status", "--porcelain"], timeout=10)
+        git_st = _run_git(git_bin, ["status", "--porcelain", "-uall"], timeout=10)
         has_dirty = bool(git_st.stdout.strip())
 
         unpushed = 0
@@ -720,7 +720,7 @@ def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> boo
         if force:
             if not _pre_push_remote_check(interactive=True):
                 return False
-            git_st = _run_git(git_bin, ["status", "--porcelain"], timeout=10)
+            git_st = _run_git(git_bin, ["status", "--porcelain", "-uall"], timeout=10)
             has_dirty = bool(git_st.stdout.strip())
             rev_res = _run_git(git_bin, ["rev-list", "--count", "@{u}..HEAD"], timeout=5)
             unpushed = int(rev_res.stdout.strip()) if rev_res.returncode == 0 and rev_res.stdout.strip().isdigit() else 0
@@ -786,7 +786,7 @@ def _refresh_ahead_behind(git_bin: str, status: dict) -> None:
     )
     status["tracking_sha"] = _out(["rev-parse", tracking_ref]) if tracking_ref else ""
 
-    porcelain = _out(["status", "--porcelain"])
+    porcelain = _out(["status", "--porcelain", "-uall"])
     dirty_files = [ln.strip() for ln in porcelain.splitlines() if ln.strip()] if porcelain else []
     status["dirty_files"] = dirty_files
     status["dirty_count"] = len(dirty_files)
@@ -1429,6 +1429,85 @@ def snapshot_cli_code_files(base_dir: Optional[str] = None) -> dict:
     return snap
 
 
+def snapshot_workspace_data_files(base_dir: Optional[str] = None) -> dict:
+    """Capture (mtime_ns, size) of tracked notebooks, prompts, sources, tests, configs, and artifacts."""
+    root = os.path.abspath(base_dir or BASE_DIR)
+    tracked = []
+    for rel in (
+        ".gitignore",
+        "README.md",
+        "requirements.txt",
+        "config.example.json",
+        "notebooks/kaggle_generator.ipynb",
+        "notebooks/kernel-metadata.example.json",
+    ):
+        cand = os.path.join(root, rel)
+        if os.path.isfile(cand):
+            tracked.append(cand)
+    for sub in ("prompts", "source", "tests", "variants", "binaries", "results", "notebooks"):
+        sub_dir = os.path.join(root, sub)
+        if os.path.isdir(sub_dir):
+            for dirpath, dirnames, filenames in os.walk(sub_dir):
+                dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".kaggle_build", ".venv", "venv"))
+                for fname in sorted(filenames):
+                    if sub in ("prompts", "src") and fname.endswith(".py"):
+                        continue
+                    if fname.endswith((".c", ".h", ".json", ".txt", ".md", ".yaml", ".yml", ".ipynb", ".yar", ".sh")):
+                        tracked.append(os.path.join(dirpath, fname))
+    snap = {}
+    for p in tracked:
+        try:
+            st = os.stat(p)
+            rel = os.path.relpath(p, root).replace("\\", "/")
+            snap[rel] = (int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(st.st_size))
+        except OSError:
+            continue
+    return snap
+
+
+def snapshot_git_pushable_changes(base_dir: Optional[str] = None) -> dict:
+    """Capture all non-ignored GitHub-pushable working tree changes via `git status --porcelain -uall`."""
+    root = os.path.abspath(base_dir or BASE_DIR)
+    git_bin = _find_git_bin()
+    if not git_bin or not os.path.isdir(os.path.join(root, ".git")):
+        return {}
+    try:
+        res = subprocess.run(
+            [git_bin, "-C", root, "status", "--porcelain", "-uall"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=3,
+        )
+        if res.returncode != 0:
+            return {}
+    except Exception:
+        return {}
+
+    snap = {}
+    for raw_line in res.stdout.splitlines():
+        if len(raw_line) < 4:
+            continue
+        code = raw_line[:2]
+        rel = raw_line[3:].strip()
+        if " -> " in rel:
+            rel = rel.split(" -> ", 1)[1].strip()
+        rel = rel.strip('"').replace("\\", "/")
+        if not rel:
+            continue
+        full_p = os.path.join(root, rel)
+        if os.path.isfile(full_p):
+            try:
+                st = os.stat(full_p)
+                snap[rel] = (code, int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(st.st_size))
+            except OSError:
+                snap[rel] = (code, 0, 0)
+        else:
+            snap[rel] = (code, -1, -1)
+    return snap
+
+
 def capture_cli_launch_command() -> tuple:
     """Capture working directory and argv command needed to relaunch this CLI."""
     cwd = os.getcwd()
@@ -1476,6 +1555,48 @@ def _render_code_reload_notice(changed_files: List[str], is_live_idle: bool = Fa
         pass
 
 
+def _render_data_change_notice(changed_files: List[str]) -> None:
+    """Print notice when prompts, notebooks, C sources, tests, or workspace data files change."""
+    lines = [f"[bold green]📦 Phát hiện {len(changed_files)} file Notebook / Prompt / Source / Dữ liệu vừa thay đổi trên máy:[/]"]
+    for f in changed_files[:8]:
+        lines.append(f"    [white]• {f}[/]")
+    if len(changed_files) > 8:
+        lines.append(f"    [dim]... và {len(changed_files) - 8} file khác[/]")
+    lines.append("[dim]Gõ [bold cyan]2[/] (status) để kiểm tra pipeline hoặc [bold cyan]11[/] (git-sync) để đẩy lên GitHub.[/]")
+    console.print(Panel(
+        "\n".join(lines),
+        title="[bold green]Dữ Liệu / Notebook / Source Trên Máy Đã Cập Nhật[/]",
+        border_style="green",
+        box=box.ROUNDED,
+    ))
+    try:
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+    except OSError:
+        pass
+
+
+def _render_git_dirty_notice(changed_entries: List[str]) -> None:
+    """Print notice when new or modified GitHub-pushable files are detected on disk."""
+    lines = [f"[bold yellow]📤 Phát hiện {len(changed_entries)} file thay đổi sẵn sàng đẩy lên GitHub (chưa push):[/]"]
+    for entry in changed_entries[:8]:
+        lines.append(f"    [white]• {entry}[/]")
+    if len(changed_entries) > 8:
+        lines.append(f"    [dim]... và {len(changed_entries) - 8} file khác[/]")
+    lines.append("[dim]Gõ [bold cyan]11[/] hoặc [bold cyan]git-sync[/] để kiểm tra remote & đẩy lên GitHub (gõ [bold yellow]watch off[/] nếu muốn tắt).[/]")
+    console.print(Panel(
+        "\n".join(lines),
+        title="[bold yellow]Phát Hiện File Thay Đổi Sẵn Sàng Push GitHub[/]",
+        border_style="yellow",
+        box=box.ROUNDED,
+    ))
+    try:
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+    except OSError:
+        pass
+
+
 class RemoteUpdateWatcher:
     """Background daemon watcher for remote Git pushes and local Python code changes."""
 
@@ -1500,6 +1621,10 @@ class RemoteUpdateWatcher:
         self._last_code_sig = dict(self._code_baseline)
         self._pending_code_files: List[str] = []
         self._code_reload_prompt_pending = False
+        self._last_data_sig = snapshot_workspace_data_files(BASE_DIR)
+        self._pending_data_files: List[str] = []
+        self._last_git_dirty_sig = snapshot_git_pushable_changes(BASE_DIR)
+        self._pending_git_dirty_files: List[str] = []
         if initial_status:
             self.set_baseline(initial_status)
 
@@ -1556,8 +1681,73 @@ class RemoteUpdateWatcher:
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=1.5)
 
+    def refresh_data_baseline(self) -> None:
+        """Re-snapshot workspace files and Git working tree after CLI updates them."""
+        cur = snapshot_workspace_data_files(BASE_DIR)
+        cur_git = snapshot_git_pushable_changes(BASE_DIR)
+        with self._lock:
+            self._last_data_sig = cur
+            self._pending_data_files.clear()
+            self._last_git_dirty_sig = cur_git
+            self._pending_git_dirty_files.clear()
+
+    def refresh_git_dirty_baseline(self) -> None:
+        """Re-snapshot GitHub-pushable working tree changes after commit/push/sync."""
+        cur_git = snapshot_git_pushable_changes(BASE_DIR)
+        with self._lock:
+            self._last_git_dirty_sig = cur_git
+            self._pending_git_dirty_files.clear()
+
+    def check_data_changes(self) -> List[str]:
+        """Detect modified/added/removed notebooks, prompts, sources, tests, or workspace data files."""
+        cur = snapshot_workspace_data_files(BASE_DIR)
+        with self._lock:
+            prev = self._last_data_sig
+            changed = sorted({k for k in set(cur) | set(prev) if cur.get(k) != prev.get(k)})
+            if not changed:
+                return []
+            self._last_data_sig = cur
+            can_live_print = self._idle and self._live_print_ready
+            if can_live_print:
+                self._pending_data_files.clear()
+            else:
+                for f in changed:
+                    if f not in self._pending_data_files:
+                        self._pending_data_files.append(f)
+        if can_live_print:
+            _render_data_change_notice(changed)
+        return changed
+
+    def check_git_dirty_changes(self, suppress_paths: Optional[set] = None, repo_dir: Optional[str] = None) -> List[str]:
+        """Detect newly modified/added/deleted non-ignored Git files ready to push."""
+        cur = snapshot_git_pushable_changes(repo_dir or BASE_DIR)
+        suppress = suppress_paths or set()
+        with self._lock:
+            prev = self._last_git_dirty_sig
+            newly_changed = []
+            for path in sorted(cur):
+                if cur.get(path) != prev.get(path) and path not in suppress:
+                    code = str(cur[path][0]).strip() or "M"
+                    tag = "+" if code == "??" else code
+                    newly_changed.append(f"[{tag}] {path}")
+            self._last_git_dirty_sig = cur
+            if not newly_changed:
+                return []
+            can_live_print = self._idle and self._live_print_ready
+            if can_live_print:
+                self._pending_git_dirty_files.clear()
+            else:
+                for entry in newly_changed:
+                    if entry not in self._pending_git_dirty_files:
+                        self._pending_git_dirty_files.append(entry)
+        if can_live_print:
+            _render_git_dirty_notice(newly_changed)
+        return newly_changed
+
     def check_now(self) -> Optional[dict]:
-        self.check_code_changes()
+        code_ch = set(self.check_code_changes())
+        data_ch = set(self.check_data_changes())
+        self.check_git_dirty_changes(suppress_paths=code_ch | data_ch)
         return self._poll_once()
 
     def check_code_changes(self) -> List[str]:
@@ -1617,13 +1807,19 @@ class RemoteUpdateWatcher:
 
     def flush_pending(self) -> int:
         with self._lock:
-            if not self._pending_events:
-                return 0
-            events = [self._pending_events[-1]]
+            events = [self._pending_events[-1]] if self._pending_events else []
+            data_changes = list(self._pending_data_files)
+            git_dirty = list(self._pending_git_dirty_files)
             self._pending_events.clear()
+            self._pending_data_files.clear()
+            self._pending_git_dirty_files.clear()
         for ev in events:
             _render_realtime_remote_notice(ev)
-        return len(events)
+        if data_changes:
+            _render_data_change_notice(data_changes)
+        if git_dirty:
+            _render_git_dirty_notice(git_dirty)
+        return len(events) + (1 if data_changes else 0) + (1 if git_dirty else 0)
 
     @contextlib.contextmanager
     def idle_prompt(self, live_print_ready: bool = False):
@@ -1631,9 +1827,17 @@ class RemoteUpdateWatcher:
             self._idle = True
             self._live_print_ready = live_print_ready
             flushed_now = [self._pending_events[-1]] if self._pending_events else []
+            data_now = list(self._pending_data_files)
+            git_dirty_now = list(self._pending_git_dirty_files)
             self._pending_events.clear()
+            self._pending_data_files.clear()
+            self._pending_git_dirty_files.clear()
         for ev in flushed_now:
             _render_realtime_remote_notice(ev)
+        if data_now:
+            _render_data_change_notice(data_now)
+        if git_dirty_now:
+            _render_git_dirty_notice(git_dirty_now)
         try:
             yield
         finally:
@@ -1695,7 +1899,9 @@ class RemoteUpdateWatcher:
             if paused:
                 continue
             try:
-                self.check_code_changes()
+                code_ch = set(self.check_code_changes())
+                data_ch = set(self.check_data_changes())
+                self.check_git_dirty_changes(suppress_paths=code_ch | data_ch)
             except Exception:
                 pass
             now = time.monotonic()
@@ -2247,7 +2453,7 @@ def cmd_status():
             git_bin_st = git_id.get("git_bin")
             dirty_tag = ""
             if git_bin_st:
-                st_p = _run_git(git_bin_st, ["status", "--porcelain"], timeout=5)
+                st_p = _run_git(git_bin_st, ["status", "--porcelain", "-uall"], timeout=5)
                 d_cnt = len([ln for ln in st_p.stdout.splitlines() if ln.strip()]) if st_p.returncode == 0 else 0
                 up_p = _run_git(git_bin_st, ["rev-list", "--count", "@{u}..HEAD"], timeout=5)
                 u_cnt = int(up_p.stdout.strip()) if up_p.returncode == 0 and up_p.stdout.strip().isdigit() else 0
@@ -6310,7 +6516,7 @@ def cmd_interactive():
             if pt_session is not None
             else "hàng đợi khi Enter / xong lệnh (cài 'prompt_toolkit' để hiện tức thì)"
         )
-        console.print(f"[dim]🔔 Realtime Remote Watcher: ON (20s/lần; theo dõi đổi code .py 2.5s; chế độ: {mode_note}; gõ 'watch').[/]")
+        console.print(f"[dim]🔔 Realtime Remote Watcher: ON (remote Git 20s; file .py / .ipynb / .c / .json / Git 2.5s; chế độ: {mode_note}; gõ 'watch').[/]")
 
     restart_requested = False
     try:
@@ -6346,6 +6552,7 @@ def cmd_interactive():
                     console.print("[yellow]Already at the main menu. Type 'exit' to quit.[/]")
                 elif base_cmd in ["1", "config", "auth", "setup"]:
                     cmd_config()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["2", "status"]:
                     cmd_status()
                 elif base_cmd in ["f", "flow"]:
@@ -6356,18 +6563,25 @@ def cmd_interactive():
                     cmd_inspect(sample=(" ".join(parts[1:]).strip() or None), interactive=True)
                 elif base_cmd in ["3a", "3", "generate"]:
                     cmd_generate()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["r", "3r", "resume"]:
                     cmd_resume()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["3b", "bin-llm", "binary-llm"]:
                     cmd_binary_llm()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["3c", "baselines", "baseline"]:
                     cmd_baselines()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["4", "validate"]:
                     cmd_validate()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["5", "analyze"]:
                     cmd_analyze()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["6", "evaluate"]:
                     cmd_evaluate()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["7", "run-all", "run_all"]:
                     if _guard_incomplete_run_before_start("Chuỗi Run-All", interactive=True) != "proceed":
                         continue
@@ -6383,11 +6597,13 @@ def cmd_interactive():
                     shared_targets = [bm["file"] for bm in picked_all]
                     cmd_baselines(auto_confirm=True, target_files=shared_targets)
                     if not cmd_generate(from_run_all=True, preset_targets=shared_targets, skip_incomplete_guard=True):
+                        watcher.refresh_data_baseline()
                         console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả Kaggle để chạy tiếp Stage 2–4![/]")
                         continue
                     cmd_validate(auto_confirm=True)
                     cmd_analyze(auto_confirm=True)
                     cmd_evaluate(auto_confirm=True)
+                    watcher.refresh_data_baseline()
                     cmd_status()
                 elif base_cmd in ["8", "traditional", "trad"]:
                     if _guard_incomplete_run_before_start("Trọn Gói Traditional", interactive=True) != "proceed":
@@ -6398,19 +6614,24 @@ def cmd_interactive():
                     cmd_validate(auto_confirm=True)
                     cmd_analyze(auto_confirm=True)
                     cmd_evaluate(auto_confirm=True)
+                    watcher.refresh_data_baseline()
                     cmd_status()
                 elif base_cmd in ["9", "0", "clean", "tree", "prune"]:
                     cmd_clean()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["10", "report", "summary"]:
                     snap_arg = " ".join(parts[1:]).strip() or None
                     cmd_report(snapshot=snap_arg, interactive=(snap_arg is None))
                 elif base_cmd in ["11", "sync", "git-sync"]:
                     cmd_sync()
                     watcher.refresh_baseline()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["remote", "update", "fetch", "git-pull", "check-remote"]:
                     st = check_remote_updates(interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
                     watcher.set_baseline(st)
                     watcher.check_code_changes()
+                    watcher.check_data_changes()
+                    watcher.refresh_git_dirty_baseline()
                     if watcher.offer_code_reload(default_restart=True, interactive=True):
                         restart_requested = True
                         break
