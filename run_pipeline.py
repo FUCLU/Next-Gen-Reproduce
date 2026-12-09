@@ -50,6 +50,10 @@ def main():
         help="Benchmark target set for baselines (default: paper_core)"
     )
     parser.add_argument(
+        "--snapshot",
+        help="Archive snapshot folder name, index (#), 'latest', or 'current' for --step report"
+    )
+    parser.add_argument(
         "--batch",
         action="store_true",
         help="Exit after step finishes without opening the interactive REPL"
@@ -79,7 +83,10 @@ def main():
     elif args.step == "evaluate":
         cmd_evaluate(auto_confirm=True)
     elif args.step == "report":
-        cmd_report()
+        cmd_report(
+            snapshot=args.snapshot,
+            interactive=(not args.batch and not args.snapshot and sys.stdin.isatty()),
+        )
     elif args.step == "sync":
         cmd_sync()
     elif args.step == "traditional":

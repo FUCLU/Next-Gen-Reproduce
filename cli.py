@@ -581,6 +581,38 @@ def _verify_or_choose_git_identity(cfg: dict, interactive: bool = True) -> bool:
     return True
 
 
+def _print_git_sync_legend(context: str = "push_check") -> None:
+    """Print concise Vietnamese Git guidance explaining fetch/rebase/merge/stash/abort/reset."""
+    if context == "push_check":
+        console.print(Panel(
+            "[dim]• [bold white]Fetch[/]         : Tải thông tin mới về xem trước, KHÔNG sửa file trên máy.\n"
+            "• [bold white]Pull --rebase[/] : [green](Khuyên dùng)[/] Kéo code mới làm nền rồi xếp code bạn lên trên.\n"
+            "• [bold white]Pull / Merge[/]  : Kéo code mới và tạo thêm 1 commit gộp 2 bên lại.\n"
+            "• [bold white]Vẫn Push[/]      : Chỉ chạy nếu remote chưa đi trước (nếu trễ sẽ bị từ chối).\n\n"
+            "[bold white]Thuật ngữ cứu hộ khi lỗi / conflict:[/]\n"
+            "  - [cyan]--abort[/]          : Hủy pull/rebase đang dở, giữ nguyên code trên máy.\n"
+            "  - [cyan]git reset[/] (mềm)  : Rút khỏi hàng chờ commit, KHÔNG mất code vừa sửa.\n"
+            "  - [red]git reset --hard[/] : [bold red]XÓA SẠCH[/] sửa đổi trên máy để ép giống y hệt GitHub.[/]",
+            title="[dim cyan]Chú Giải Nhanh Git Trước Khi Push[/]",
+            box=box.ROUNDED,
+            border_style="dim cyan",
+        ))
+    elif context == "remote_update":
+        console.print(Panel(
+            "[dim]• [bold white]Fetch[/]         : Xem trước commit/file đổi trên GitHub, KHÔNG đụng file máy.\n"
+            "• [bold white]Pull --rebase[/] : Đưa code GitHub về làm gốc rồi xếp commit bạn lên trên (thẳng đẹp).\n"
+            "• [bold white]Merge / Pull[/]  : Giữ 2 nhánh song song và tạo thêm 1 commit gộp lại.\n\n"
+            "[bold white]An toàn dữ liệu & cứu hộ:[/]\n"
+            "  - [cyan]git stash[/]        : Cất tạm file đang sửa sang ngăn riêng rồi tự trả lại.\n"
+            "  - [cyan]--abort[/]          : Quay xe an toàn khi gặp conflict (không mất code).\n"
+            "  - [cyan]git reset[/] (mềm)  : Bỏ khỏi hàng chờ commit, giữ nguyên code đã sửa.\n"
+            "  - [red]git reset --hard[/] : [bold red]XÓA SẠCH[/] mọi sửa đổi cục bộ để ép quay về 1 commit cũ.[/]",
+            title="[dim cyan]Chú Giải Nhanh Đồng Bộ Code Mới[/]",
+            box=box.ROUNDED,
+            border_style="dim cyan",
+        ))
+
+
 def _pre_push_remote_check(interactive: bool = True) -> bool:
     """Display local pending changes and check remote commits/branches before pushing.
 
@@ -627,12 +659,13 @@ def _pre_push_remote_check(interactive: bool = True) -> bool:
 
     git_bin = st["git_bin"]
     while st["has_update"] or st["new_remote_branches"]:
+        _print_git_sync_legend("push_check")
         console.print("\n[bold yellow]Phát hiện cập nhật/nhánh mới trên remote — chọn hướng xử lý trước khi push:[/]")
-        console.print("  [bold yellow]1[/] : [bold white]Fetch[/]         ([dim]git fetch --prune — xem chi tiết commit/nhánh mới trước[/])")
-        console.print("  [bold yellow]2[/] : [bold white]Pull --rebase[/] ([dim]đồng bộ code mới, đặt thay đổi của mình lên trên rồi Push[/])")
-        console.print("  [bold yellow]3[/] : [bold white]Pull / Merge[/]  ([dim]git pull --no-rebase rồi Push[/])")
-        console.print("  [bold yellow]4[/] : [bold white]Vẫn Push[/]      ([dim]tiếp tục commit & push thẳng lên nhánh hiện tại[/])")
-        console.print("  [bold yellow]0[/] : [bold white]Hủy[/]           ([dim]không commit/push[/])")
+        console.print("  [bold yellow]1[/] : [bold white]Fetch[/]         ([dim]git fetch --prune — chỉ xem trước commit/nhánh mới[/])")
+        console.print("  [bold yellow]2[/] : [bold white]Pull --rebase[/] ([dim]kéo code mới về, xếp thay đổi của bạn lên trên rồi Push[/])")
+        console.print("  [bold yellow]3[/] : [bold white]Pull / Merge[/]  ([dim]git pull --no-rebase — gộp bằng 1 commit merge rồi Push[/])")
+        console.print("  [bold yellow]4[/] : [bold white]Vẫn Push[/]      ([dim]chỉ thành công nếu remote không có commit mới hơn bạn[/])")
+        console.print("  [bold yellow]0[/] : [bold white]Hủy[/]           ([dim]không commit/push — toàn bộ code đang sửa trên máy giữ nguyên[/])")
         pick = Prompt.ask("Chọn hướng xử lý", choices=["0", "1", "2", "3", "4"], default="2" if st["has_update"] else "1").strip()
         if pick == "0":
             console.print("[yellow]Đã hủy push.[/]")
@@ -701,9 +734,9 @@ def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> boo
 
         commit_msg = f"Auto-sync: {reason}"
         if has_dirty and force:
-            commit_msg = Prompt.ask("Commit message (gõ '0' để hủy)", default=reason).strip() or reason
+            commit_msg = Prompt.ask("Commit message (gõ '0' để hủy commit — vẫn giữ nguyên code vừa sửa)", default=reason).strip() or reason
             if commit_msg.lower() in ("0", "back", "b", "cancel", "huy"):
-                console.print("[yellow]Đã hủy commit/push.[/]")
+                console.print("[yellow]Đã hủy commit/push (giống git reset mềm — chỉ rút khỏi hàng chờ, code trên đĩa còn nguyên).[/]")
                 return False
 
         msg_action = "Đang commit & đồng bộ thay đổi lên GitHub..." if has_dirty else f"Phát hiện {unpushed} commit chưa đẩy, đang push lên GitHub..."
@@ -719,7 +752,10 @@ def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> boo
             console.print(f"[bold green]✔ Đã đồng bộ mã nguồn mới nhất lên GitHub[/]{author_txt}!")
             return True
         err_txt = p_push.stderr.strip() or p_push.stdout.strip()
-        console.print(f"[yellow]⚠ Lưu ý git push:[/] {err_txt} [dim](Nếu remote có commit mới hơn, chạy 'git pull --rebase' rồi gõ 'sync')[/]")
+        console.print(
+            f"[yellow]⚠ Lưu ý git push:[/] {err_txt}\n"
+            f"[dim]Gợi ý: Nếu báo 'non-fast-forward' / 'rejected', nghĩa là GitHub vừa có commit mới hơn máy bạn. Hãy chạy lại '11' (sync) và chọn '2 (Pull --rebase)' để xếp commit của bạn lên trên trước khi push.[/]"
+        )
         return False
     except Exception as e:
         console.print(f"[dim yellow]Kiểm tra Git: {e}[/]")
@@ -1069,8 +1105,9 @@ def _execute_remote_sync_action(git_bin: str, status: dict, action: str) -> bool
     stashed = False
     if status["dirty_count"] > 0:
         console.print(f"[yellow]⚠ Phát hiện {status['dirty_count']} file đang sửa chưa commit trên máy.[/]")
+        console.print("[dim]  (git stash = cất tạm code bạn đang sửa vào ngăn riêng, đồng bộ xong tự lấy ra lại — không mất code.)[/]")
         console.print("  [bold yellow]1[/] : Tự động [cyan]git stash[/] ➔ đồng bộ ➔ [cyan]git stash pop[/] (khuyên dùng)")
-        console.print("  [bold yellow]2[/] : Chạy trực tiếp không stash (dừng nếu trùng file đang sửa)")
+        console.print("  [bold yellow]2[/] : Chạy trực tiếp không stash (sẽ dừng lại nếu đụng file bạn đang sửa)")
         console.print("  [bold yellow]0[/] : Hủy thao tác đồng bộ")
         dirty_choice = Prompt.ask("Chọn cách xử lý file đang sửa", choices=["0", "1", "2"], default="1").strip()
         if dirty_choice == "0":
@@ -1109,11 +1146,31 @@ def _execute_remote_sync_action(git_bin: str, status: dict, action: str) -> bool
         conf_res = _run_git(git_bin, ["diff", "--name-only", "--diff-filter=U"], timeout=10)
         has_conflicts = bool(conf_res.returncode == 0 and conf_res.stdout.strip())
         if has_conflicts:
-            console.print("[bold yellow]Các file đang conflict:[/]")
+            console.print("[bold yellow]Các file đang bị trùng sửa (conflict):[/]")
             for f in conf_res.stdout.splitlines():
                 console.print(f"  - {f}")
             abort_cmd = "git rebase --abort" if action == "rebase" else "git merge --abort"
-            console.print(f"[dim]Gợi ý: giải quyết conflict rồi commit, hoặc chạy '{abort_cmd}' để hoàn tác.[/]")
+            cont_cmd = "git rebase --continue" if action == "rebase" else "git commit"
+            stash_block = (
+                "\n\n• [bold white]Lấy lại code đã cất tạm (stash):[/]\n"
+                "    [cyan]git stash list[/]  (xem ngăn tạm)  |  [cyan]git stash pop[/]  (lấy lại)"
+                if stashed
+                else ""
+            )
+            console.print(Panel(
+                f"• [bold white]Cách 1 — Sửa conflict rồi chạy tiếp:[/]\n"
+                f"    1. Mở file trên, chọn code giữ lại (xóa <<<<<<< / ======= / >>>>>>>) rồi lưu.\n"
+                f"    2. Chạy: [cyan]git add .[/]  tiếp theo  [cyan]{cont_cmd}[/]\n\n"
+                f"• [bold white]Cách 2 — Hoàn tác an toàn (KHÔNG mất code):[/]\n"
+                f"    Chạy: [yellow]{abort_cmd}[/]  (quay về nguyên trạng trước lúc pull)\n\n"
+                f"• [bold white]Cách 3 — Bỏ hẳn code máy để lấy y hệt GitHub (CẨN THẬN):[/]\n"
+                f"    1. Chạy: [yellow]{abort_cmd}[/]  tiếp theo  [red]git reset --hard {merge_target}[/]\n"
+                f"    2. [dim]Lưu ý: --hard sẽ XÓA SẠCH sửa đổi chưa commit; git reset thường chỉ rút khỏi hàng chờ.[/]"
+                + stash_block,
+                title="[bold yellow]Hướng Dẫn Xử Lý Conflict[/]",
+                box=box.ROUNDED,
+                border_style="yellow",
+            ))
         git_dir = os.path.join(BASE_DIR, ".git")
         in_progress = any(os.path.exists(os.path.join(git_dir, marker)) for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
         if stashed:
@@ -1206,6 +1263,7 @@ def check_remote_updates(
     git_bin = status["git_bin"]
     while status["has_update"]:
         _render_remote_update_panel(status)
+        _print_git_sync_legend("remote_update")
         console.print("[bold cyan]Tùy chọn đồng bộ với remote:[/]")
         console.print("  [bold yellow]1[/] : [bold white]Fetch[/]         ([dim]git fetch — tải thông tin commit mới về xem trước, chưa đổi code[/])")
         console.print("  [bold yellow]2[/] : [bold white]Merge[/]         ([dim]git fetch + git merge — gộp thay đổi remote vào nhánh hiện tại[/])")
@@ -2934,29 +2992,26 @@ def _prompt_matched_benchmark_selection(
     return picked
 
 
-def cmd_generate(from_run_all: bool = False, resume_pending: Optional[dict] = None, preset_targets: Optional[List[str]] = None) -> bool:
+def cmd_generate(
+    from_run_all: bool = False,
+    resume_pending: Optional[dict] = None,
+    preset_targets: Optional[List[str]] = None,
+    skip_incomplete_guard: bool = False,
+) -> bool:
     """Trigger generation via Kaggle GPU or Commercial API with full options, pause/resume, and progress."""
     render_header()
     cfg = load_config()
     console.print(f"[bold cyan]Phase 1a: Source-Level Metamorphic Variant Generation[/]\n")
 
     engine = cfg.get("engine", "kaggle_gpu")
-    if not resume_pending:
-        existing_pending = load_pending_job()
-        if (
-            engine == "kaggle_gpu"
-            and existing_pending
-            and existing_pending.get("mode", "source_gen") != "binary_llm"
-            and existing_pending.get("status") in ("awaiting_pull", "running", "partial")
-        ):
-            console.print(Panel(
-                f"[bold yellow]Đang có phiên Kaggle chưa hoàn tất/chưa kéo đủ:[/] "
-                f"model=[cyan]{existing_pending.get('model')}[/], sig=[magenta]{existing_pending.get('run_signature') or 'N/A'}[/]",
-                box=box.ROUNDED,
-                border_style="yellow",
-            ))
-            if Confirm.ask("Bạn có muốn [bold green]resume[/] phiên cũ này thay vì tạo phiên mới không?", default=True):
-                return cmd_resume(allow_pipeline_continue=not from_run_all)
+    if not resume_pending and not skip_incomplete_guard:
+        g_act = _guard_incomplete_run_before_start(
+            "Phase 1a (generate)",
+            allow_pipeline_continue=not from_run_all,
+            interactive=True,
+        )
+        if g_act != "proceed":
+            return False
 
     if resume_pending:
         selected_files = list(resume_pending.get("targets", []))
@@ -3808,6 +3863,126 @@ def _inspect_pipeline_progress() -> dict:
     }
 
 
+def _is_report_snapshot_dir(path: str) -> bool:
+    """Return True when directory inside results/ holds a completed Stage 4 archive snapshot."""
+    if not os.path.isdir(path):
+        return False
+    return (
+        os.path.isfile(os.path.join(path, "consolidated_evaluation.csv"))
+        or os.path.isfile(os.path.join(path, "FINAL_SUMMARY.md"))
+    )
+
+
+def _discover_report_snapshots() -> List[dict]:
+    """List completed Stage 4 archive snapshots under results/, newest first."""
+    if not os.path.isdir(RESULTS_DIR):
+        return []
+    snapshots: List[dict] = []
+    for entry in sorted(os.listdir(RESULTS_DIR), reverse=True):
+        sdir = os.path.join(RESULTS_DIR, entry)
+        if not _is_report_snapshot_dir(sdir):
+            continue
+        meta = _load_json_dict(os.path.join(sdir, "run_meta.json")) or {}
+        eval_p = os.path.join(sdir, "consolidated_evaluation.csv")
+        models = list(meta.get("models") or [])
+        methods = list(meta.get("methods") or [])
+        sources = list(meta.get("sources") or [])
+        rows_non_orig = meta.get("rows_non_orig")
+        if (not models and not methods) and os.path.isfile(eval_p) and os.path.getsize(eval_p) > 0:
+            rows = _read_csv_rows(eval_p)
+            non_o = [r for r in rows if r.get("type") != "ORIGINAL"]
+            models = sorted({str(r.get("model")) for r in non_o if r.get("model") and str(r.get("model")) != "-"})
+            methods = sorted({str(r.get("type")) for r in non_o if r.get("type")})
+            sources = sorted({str(r.get("source")) for r in non_o if r.get("source")})
+            rows_non_orig = len(non_o)
+        snapshots.append({
+            "archive": entry,
+            "path": sdir,
+            "created_at": meta.get("created_at") or entry,
+            "models": models,
+            "methods": methods,
+            "sources": sources,
+            "rows_non_orig": rows_non_orig if rows_non_orig is not None else 0,
+            "mtime": os.path.getmtime(sdir),
+        })
+    snapshots.sort(key=lambda s: (s["mtime"], s["archive"]), reverse=True)
+    return snapshots
+
+
+def _reset_active_workspace() -> int:
+    """Clear unfinished working artifacts (variants/, binaries/, root results/ files, pending markers) while preserving completed snapshots."""
+    targets: List[str] = []
+    targets.extend(_list_non_gitkeep_files(VARIANTS_DIR))
+    targets.extend(_list_non_gitkeep_files(BINARIES_DIR))
+    if os.path.isdir(RESULTS_DIR):
+        for entry in os.listdir(RESULTS_DIR):
+            if entry == ".gitkeep":
+                continue
+            ep = os.path.join(RESULTS_DIR, entry)
+            if os.path.isfile(ep):
+                targets.append(ep)
+            elif os.path.isdir(ep) and not _is_report_snapshot_dir(ep):
+                for r_root, _, files in os.walk(ep):
+                    for fn in files:
+                        if fn != ".gitkeep":
+                            targets.append(os.path.join(r_root, fn))
+    deleted = _delete_files_and_prune_dirs(targets, [VARIANTS_DIR, BINARIES_DIR, RESULTS_DIR])
+    clear_pending_job()
+    clear_local_binllm_pending()
+    clear_local_api_1a_pending()
+    clear_pipeline_state()
+    return deleted
+
+
+def _guard_incomplete_run_before_start(
+    action_label: str,
+    allow_pipeline_continue: bool = True,
+    interactive: bool = True,
+) -> str:
+    """Block or confirm before starting a new run when current workspace has unfinished pipeline stages.
+
+    Returns 'proceed', 'resumed', or 'cancel'.
+    """
+    diag = _inspect_pipeline_progress()
+    rt = diag.get("resume_target", "fresh")
+    if rt in ("fresh", "complete"):
+        return "proceed"
+    if not interactive:
+        return "proceed"
+
+    snaps = _discover_report_snapshots()
+    snap_note = (
+        f"[dim]Lưu ý: Nếu chọn xóa bản dở, {len(snaps)} Archive Snapshot đã hoàn thành trong results/ vẫn được giữ nguyên.[/]"
+        if snaps
+        else "[dim]Chọn xóa bản dở sẽ dọn sạch variants/, binaries/ và CSV dở trong results/ trước khi chạy mới.[/]"
+    )
+    console.print(Panel(
+        f"[bold yellow]Phát hiện phiên chạy trước CHƯA HOÀN TẤT toàn bộ stage (tới Stage 4):[/]\n"
+        f"  • Trạng thái : [cyan]{diag['resume_reason']}[/]\n"
+        f"  • Artifact   : [white]{diag['n_var']} .c variants | {diag['n_bin']} binaries[/]\n"
+        f"{snap_note}",
+        title=f"[bold yellow]⚠ Kiểm Tra Phiên Dở Dang Trước Khi {action_label}[/]",
+        box=box.ROUNDED,
+        border_style="yellow",
+    ))
+    print("  1. Chạy tiếp (resume) cho hoàn tất toàn bộ stage của phiên hiện tại (Khuyên dùng)")
+    print("  2. Xóa sạch bản chạy dở hiện tại rồi bắt đầu phiên mới sạch sẽ")
+    print("  3. Giữ nguyên dữ liệu hiện có & vẫn chạy gộp tiếp")
+    print("  0. Hủy thao tác")
+    pick = Prompt.ask("Chọn hướng xử lý", choices=["0", "1", "2", "3"], default="1").strip()
+    if pick == "1":
+        cmd_resume(allow_pipeline_continue=allow_pipeline_continue)
+        return "resumed"
+    if pick == "2":
+        removed = _reset_active_workspace()
+        console.print(f"[bold green]✔ Đã dọn sạch {removed} file chạy dở. Bắt đầu phiên mới sạch sẽ![/]\n")
+        return "proceed"
+    if pick == "3":
+        return "proceed"
+    console.print("[yellow]Đã hủy thao tác.[/]")
+    return "cancel"
+
+
 def cmd_resume(allow_pipeline_continue: bool = True) -> bool:
     """Inspect full pipeline progress (1a/1b/1c -> 2 -> 3 -> 4) & Kaggle checkpoints, then resume from exact interrupted stage."""
     render_header()
@@ -3984,9 +4159,17 @@ def cmd_resume(allow_pipeline_continue: bool = True) -> bool:
     return False
 
 
-def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core", target_files: Optional[List[str]] = None):
+def cmd_baselines(
+    auto_confirm: bool = False,
+    target_mode: str = "paper_core",
+    target_files: Optional[List[str]] = None,
+    skip_incomplete_guard: bool = False,
+):
     """Generate non-LLM traditional baselines (Compiler Flags -O0/-O1/-O3/-Os/-O2-noinline + MetaMe)."""
     render_header()
+    if not auto_confirm and not skip_incomplete_guard:
+        if _guard_incomplete_run_before_start("Phase 1c (baselines)", interactive=True) != "proceed":
+            return
     from src.stage1_generator.traditional_baselines import (
         generate_traditional_baselines, is_metame_available, COMPILER_PRESETS
     )
@@ -4077,7 +4260,12 @@ def _print_binllm_audit_table(stats: list):
     console.print(tbl)
 
 
-def cmd_binary_llm(auto_confirm: bool = False, target_mode: str = "paper_core", resume_pending: Optional[dict] = None) -> bool:
+def cmd_binary_llm(
+    auto_confirm: bool = False,
+    target_mode: str = "paper_core",
+    resume_pending: Optional[dict] = None,
+    skip_incomplete_guard: bool = False,
+) -> bool:
     """Exploratory Binary-Level LLM Mutation via Kaggle GPU T4 or Local/API (objdump -> LLM -> Keystone/rasm2 + rollback)."""
     render_header()
     from src.stage1_generator.binary_llm_mutator import run_binary_llm_campaign, _find_keystone_python
@@ -4087,17 +4275,9 @@ def cmd_binary_llm(auto_confirm: bool = False, target_mode: str = "paper_core", 
     engine = cfg.get("engine", "kaggle_gpu")
     model = cfg.get("model", "qwen2.5-coder:7b")
 
-    if not resume_pending:
-        existing_k = load_pending_job()
-        if existing_k and existing_k.get("mode") == "binary_llm" and existing_k.get("status") in ("awaiting_pull", "running", "partial"):
-            console.print(Panel(
-                f"[bold yellow]Đang có phiên Phase 1b (Kaggle) chưa hoàn tất/chưa kéo đủ:[/] "
-                f"model=[cyan]{existing_k.get('model')}[/], sig=[magenta]{existing_k.get('run_signature') or 'N/A'}[/]",
-                box=box.ROUNDED,
-                border_style="yellow",
-            ))
-            if not auto_confirm and Confirm.ask("Bạn có muốn [bold green]resume[/] phiên Phase 1b Kaggle cũ này không?", default=True):
-                return cmd_resume()
+    if not resume_pending and not auto_confirm and not skip_incomplete_guard:
+        if _guard_incomplete_run_before_start("Phase 1b (bin-llm)", interactive=True) != "proceed":
+            return False
 
     has_objdump = bool(shutil.which("objdump"))
     has_asm = bool(_find_keystone_python() or shutil.which("rasm2"))
@@ -4591,6 +4771,122 @@ def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False):
     console.print("[dim]Next Step: Run [bold yellow]6 (evaluate)[/] to compute divergence, charts & YARA report.[/]\n")
 
 
+def _eval_binary_set(eval_csv_path: str) -> set:
+    """Return non-ORIGINAL binary names from an evaluation or distance CSV."""
+    if not os.path.isfile(eval_csv_path) or os.path.getsize(eval_csv_path) == 0:
+        return set()
+    rows = _read_csv_rows(eval_csv_path)
+    return {str(r.get("binary") or "").strip() for r in rows if r.get("type") != "ORIGINAL" and r.get("binary")}
+
+
+def _compute_eval_input_sha() -> str:
+    """Compute combined SHA-256 of Stage 2/3 artifacts consumed by Stage 4 evaluate."""
+    h = hashlib.sha256()
+    for fname in ("metrics.csv", "syscall_traces.csv", "test_status.csv", "phase2_checklist.csv"):
+        fpath = os.path.join(RESULTS_DIR, fname)
+        if os.path.isfile(fpath):
+            h.update(fname.encode("utf-8"))
+            with open(fpath, "rb") as f:
+                h.update(f.read())
+    return h.hexdigest()
+
+
+def _resolve_evaluate_snapshot_dir(m_rows: list, auto_confirm: bool) -> Optional[str]:
+    """Choose Archive Snapshot dir: prompt to overwrite when duplicate data or partial predecessor is found."""
+    from datetime import datetime
+
+    run_ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    default_dir = os.path.join(RESULTS_DIR, run_ts)
+    suffix = 1
+    while os.path.exists(default_dir):
+        default_dir = os.path.join(RESULTS_DIR, f"{run_ts}_{suffix}")
+        suffix += 1
+
+    non_orig_m = [r for r in m_rows if r.get("type") != "ORIGINAL"]
+    cur_bins = {str(r.get("binary") or "").strip() for r in non_orig_m if r.get("binary")}
+    cur_input_sha = _compute_eval_input_sha()
+    last_arch = (load_pipeline_state() or {}).get("last_stage4_archive")
+
+    snapshots = _discover_report_snapshots()
+    matched_snap: Optional[dict] = None
+    match_kind = ""
+
+    for snap in snapshots:
+        meta = _load_json_dict(os.path.join(snap["path"], "run_meta.json")) or {}
+        if meta.get("input_sha") and meta.get("input_sha") == cur_input_sha:
+            matched_snap = snap
+            match_kind = "duplicate"
+            break
+        snap_bins = _eval_binary_set(os.path.join(snap["path"], "consolidated_evaluation.csv"))
+        if not snap_bins:
+            snap_bins = _eval_binary_set(os.path.join(snap["path"], "distance_matrix.csv"))
+        if cur_bins and snap_bins == cur_bins and len(non_orig_m) == snap.get("rows_non_orig", len(snap_bins)):
+            matched_snap = snap
+            match_kind = "duplicate"
+            break
+
+    if matched_snap is None and cur_bins:
+        cur_sources = {str(r.get("source") or "") for r in non_orig_m}
+        for snap in snapshots:
+            snap_bins = _eval_binary_set(os.path.join(snap["path"], "consolidated_evaluation.csv"))
+            if snap_bins and snap_bins < cur_bins:
+                if snap["archive"] == last_arch:
+                    matched_snap = snap
+                    match_kind = "partial_upgrade"
+                    break
+                if not auto_confirm and set(snap.get("sources") or []) <= cur_sources:
+                    matched_snap = snap
+                    match_kind = "subset_other"
+                    break
+
+    if matched_snap is None:
+        os.makedirs(default_dir, exist_ok=True)
+        return default_dir
+
+    arch_name = matched_snap["archive"]
+    if match_kind == "duplicate":
+        reason = f"Dữ liệu Stage 3 lần này trùng hoàn toàn với snapshot [cyan]{arch_name}[/] ({matched_snap['rows_non_orig']} mẫu)."
+        default_pick = "1"
+    elif match_kind == "partial_upgrade":
+        reason = f"Snapshot hiện tại [cyan]{arch_name}[/] mới xong [yellow]{matched_snap['rows_non_orig']}[/] mẫu; lượt này hoàn tất lên [green]{len(non_orig_m)}[/] mẫu."
+        default_pick = "1"
+    else:
+        reason = f"Snapshot cũ [cyan]{arch_name}[/] ({matched_snap['rows_non_orig']} mẫu) là tập con của lần này ({len(non_orig_m)} mẫu)."
+        default_pick = "2"
+
+    if auto_confirm:
+        overwrite = match_kind in ("duplicate", "partial_upgrade")
+        if overwrite:
+            console.print(f"[yellow]↻ {reason} Tự động ghi đè lên [cyan]{arch_name}[/] để tránh tạo bản sao.[/]")
+    else:
+        console.print(Panel(
+            f"[bold yellow]⚠ Phát hiện Archive Snapshot liên quan:[/] [cyan]{arch_name}[/]\n"
+            f"  • {reason}\n"
+            f"  • Models cũ: [white]{', '.join(matched_snap.get('models') or []) or '-'}[/] | Methods: [white]{', '.join(matched_snap.get('methods') or []) or '-'}[/]",
+            title="[bold yellow]Kiểm Tra Trùng / Bản Chưa Đầy Đủ Trước Khi Lưu Snapshot[/]",
+            box=box.ROUNDED,
+            border_style="yellow",
+        ))
+        print(f"  1. Ghi đè cập nhật lên bản cũ ({arch_name})" + (" — Khuyên dùng (không tạo bản sao)" if default_pick == "1" else ""))
+        print(f"  2. Tạo thêm snapshot mới riêng biệt ({os.path.basename(default_dir)})" + (" — Khuyên dùng (giữ cả phiên cũ)" if default_pick == "2" else ""))
+        print("  0. Hủy Stage 4")
+        pick = Prompt.ask("Chọn thao tác", choices=["0", "1", "2"], default=default_pick).strip()
+        if pick == "0":
+            return None
+        overwrite = (pick == "1")
+
+    if overwrite:
+        target_dir = matched_snap["path"]
+        for fn in os.listdir(target_dir):
+            fp = os.path.join(target_dir, fn)
+            if os.path.isfile(fp) and (fn.endswith(".png") or fn.startswith("pairwise_matrix_") or fn == "run_meta.json"):
+                _remove_file_quiet(fp)
+        return target_dir
+
+    os.makedirs(default_dir, exist_ok=True)
+    return default_dir
+
+
 def cmd_evaluate(auto_confirm: bool = False):
     """Compute Euclidean Divergence, Charts, YARA reports, and Consolidated Table."""
     render_header()
@@ -4621,15 +4917,14 @@ def cmd_evaluate(auto_confirm: bool = False):
         console.print("[yellow]Evaluation cancelled.[/]")
         return
 
+    date_res_dir = _resolve_evaluate_snapshot_dir(m_rows, auto_confirm=auto_confirm)
+    if not date_res_dir:
+        console.print("[yellow]Evaluation cancelled.[/]")
+        return
+
     update_pipeline_state("4", "in_progress")
-    run_ts = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    date_res_dir = os.path.join(RESULTS_DIR, run_ts)
-    suffix = 1
-    while os.path.exists(date_res_dir):
-        date_res_dir = os.path.join(RESULTS_DIR, f"{run_ts}_{suffix}")
-        suffix += 1
-    os.makedirs(date_res_dir, exist_ok=True)
     archive_name = os.path.basename(date_res_dir)
+    cur_input_sha = _compute_eval_input_sha()
 
     dist_csv = os.path.join(RESULTS_DIR, "distance_matrix.csv")
     summary_md = os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md")
@@ -4638,6 +4933,39 @@ def cmd_evaluate(auto_confirm: bool = False):
     evaluate_yara(BINARIES_DIR, RESULTS_DIR, date_str=archive_name, date_res_dir=date_res_dir)
     generate_charts(RESULTS_DIR, date_res_dir=date_res_dir)
     merged_df = generate_summary(RESULTS_DIR, summary_md, date_res_dir=date_res_dir)
+    for aux_name in (
+        "metrics.csv",
+        "phase2_checklist.csv",
+        "traditional_baselines.csv",
+        "compile_status.csv",
+        "test_status.csv",
+        "syscall_traces.csv",
+        "binary_llm_patches.jsonl",
+    ):
+        aux_src = os.path.join(RESULTS_DIR, aux_name)
+        if os.path.isfile(aux_src):
+            shutil.copy2(aux_src, os.path.join(date_res_dir, aux_name))
+
+    snap_cfg = load_config()
+    non_o_meta = (
+        merged_df[merged_df["type"] != "ORIGINAL"]
+        if (merged_df is not None and not merged_df.empty and "type" in merged_df.columns)
+        else None
+    )
+    meta_payload = {
+        "archive": archive_name,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "input_sha": cur_input_sha,
+        "config_model": snap_cfg.get("model", ""),
+        "config_engine": snap_cfg.get("engine", ""),
+        "config_prompt_profile": snap_cfg.get("prompt_profile", ""),
+        "models": sorted(non_o_meta["model"].dropna().astype(str).unique()) if (non_o_meta is not None and "model" in non_o_meta.columns) else [],
+        "methods": sorted(non_o_meta["type"].dropna().astype(str).unique()) if (non_o_meta is not None and "type" in non_o_meta.columns) else [],
+        "sources": sorted(non_o_meta["source"].dropna().astype(str).unique()) if (non_o_meta is not None and "source" in non_o_meta.columns) else [],
+        "rows_total": int(len(merged_df)) if merged_df is not None else 0,
+        "rows_non_orig": int(len(non_o_meta)) if non_o_meta is not None else 0,
+    }
+    _save_json_dict(os.path.join(date_res_dir, "run_meta.json"), meta_payload)
     update_pipeline_state(
         "4",
         "done",
@@ -4695,14 +5023,84 @@ def cmd_evaluate(auto_confirm: bool = False):
     _sync_github_repo(reason="stage 4 pipeline evaluation complete")
 
 
-def cmd_report():
-    """Render comprehensive evaluation report showing completed results and clearly marking unrun stages."""
+def cmd_report(snapshot: Optional[str] = None, interactive: bool = False):
+    """Render comprehensive evaluation report for current workspace or a chosen Archive Snapshot."""
     import pandas as pd
 
     render_header()
 
+    snapshots = _discover_report_snapshots()
+    report_dir = RESULTS_DIR
+    selected_snap: Optional[dict] = None
+
+    if snapshot:
+        req = snapshot.strip()
+        if req.lower() in ("current", "root", "0"):
+            pass
+        elif req.lower() == "latest":
+            if not snapshots:
+                console.print("[yellow]Chưa có Archive Snapshot nào trong results/.[/]")
+                return
+            selected_snap = snapshots[0]
+        elif req.isdigit() and 1 <= int(req) <= len(snapshots):
+            selected_snap = snapshots[int(req) - 1]
+        else:
+            matches = [s for s in snapshots if s["archive"] == req]
+            if not matches:
+                console.print(f"[bold red]✘ Không tìm thấy snapshot '{req}'.[/]")
+                return
+            selected_snap = matches[0]
+    elif interactive and snapshots:
+        cur_diag = _inspect_pipeline_progress()
+        s_tbl = Table(box=box.ROUNDED, title="[bold cyan]Chọn Phiên Bản Kết Quả Để Xem Report[/]")
+        s_tbl.add_column("STT", style="bold yellow", justify="center", width=5)
+        s_tbl.add_column("Phiên bản / Thư mục", style="bold white")
+        s_tbl.add_column("Models", style="cyan")
+        s_tbl.add_column("Methods", style="white")
+        s_tbl.add_column("Benchmarks", style="magenta")
+        s_tbl.add_column("Mẫu", justify="right", width=6)
+        cur_state_lbl = (
+            "[green]COMPLETE[/]"
+            if cur_diag["resume_target"] == "complete"
+            else ("[dim]FRESH[/]" if cur_diag["resume_target"] == "fresh" else "[yellow]INCOMPLETE[/]")
+        )
+        s_tbl.add_row("0", f"Workspace hiện tại (results/) [{cur_state_lbl}]", "-", "-", "-", "-")
+        for idx, s in enumerate(snapshots, 1):
+            s_tbl.add_row(
+                str(idx),
+                s["archive"],
+                ", ".join(s["models"]) or "-",
+                ", ".join(s["methods"]) or "-",
+                ", ".join(s["sources"]) or "-",
+                str(s["rows_non_orig"]),
+            )
+        console.print(s_tbl)
+        raw_pick = Prompt.ask(
+            "Chọn STT xem report ([dim]0 = Workspace hiện tại, 1..N = Archive Snapshot, q = Hủy[/])",
+            default="0",
+        ).strip()
+        if raw_pick.lower() in ("q", "back", "cancel"):
+            return
+        if raw_pick.isdigit() and 1 <= int(raw_pick) <= len(snapshots):
+            selected_snap = snapshots[int(raw_pick) - 1]
+
+    is_snapshot = selected_snap is not None
+    if selected_snap is not None:
+        report_dir = selected_snap["path"]
+        console.print(Panel(
+            f"[bold cyan]Đang xem Archive Snapshot hoàn chỉnh:[/] [bold white]{selected_snap['archive']}[/]\n"
+            f"  • Models     : [cyan]{', '.join(selected_snap['models']) or '-'}[/]\n"
+            f"  • Methods    : [white]{', '.join(selected_snap['methods']) or '-'}[/]\n"
+            f"  • Benchmarks : [magenta]{', '.join(selected_snap['sources']) or '-'}[/]",
+            box=box.ROUNDED,
+            border_style="cyan",
+        ))
+
     def _df_csv(fname: str) -> pd.DataFrame:
-        p = os.path.join(RESULTS_DIR, fname)
+        p = os.path.join(report_dir, fname)
+        if not os.path.exists(p) and is_snapshot:
+            # Older snapshots only stored Stage 4 files; no fallback if partial unless absent
+            pass
         if os.path.exists(p) and os.path.getsize(p) > 0:
             try:
                 return pd.read_csv(p)
@@ -4710,9 +5108,9 @@ def cmd_report():
                 pass
         return pd.DataFrame()
 
-    var_files = get_all_variant_files()
-    bin_files = get_all_binary_files()
-    binllm_rows = _read_jsonl_rows(os.path.join(RESULTS_DIR, "binary_llm_patches.jsonl"))
+    var_files = [] if is_snapshot else get_all_variant_files()
+    bin_files = [] if is_snapshot else get_all_binary_files()
+    binllm_rows = _read_jsonl_rows(os.path.join(report_dir, "binary_llm_patches.jsonl"))
     df_trad = _df_csv("traditional_baselines.csv")
     df_comp = _df_csv("compile_status.csv")
     df_test = _df_csv("test_status.csv")
@@ -4722,20 +5120,23 @@ def cmd_report():
     df_s = _df_csv("syscall_traces.csv")
     df_y = _df_csv("yara_detection.csv")
     df_eval = _df_csv("consolidated_evaluation.csv")
-    summary_md = os.path.join(RESULTS_DIR, "FINAL_SUMMARY.md")
-    png_files = sorted(glob.glob(os.path.join(RESULTS_DIR, "*.png")))
+    summary_md = os.path.join(report_dir, "FINAL_SUMMARY.md")
+    png_files = sorted(glob.glob(os.path.join(report_dir, "*.png")))
 
     cfg = load_config()
-    sync_diag = _analyze_pipeline_sync_and_coverage(
-        cfg=cfg,
-        variant_files=var_files,
-        binary_files=bin_files,
-        trad_rows=df_trad.to_dict("records") if not df_trad.empty else [],
-        check_rows=df_ck.to_dict("records") if not df_ck.empty else [],
-        metric_rows=df_m.to_dict("records") if not df_m.empty else [],
-        strace_rows=df_s.to_dict("records") if not df_s.empty else [],
-        eval_rows=df_eval.to_dict("records") if not df_eval.empty else [],
-    )
+    if is_snapshot:
+        sync_diag = {"needed_steps": [], "missing_1a_stems": [], "cur_var_files": []}
+    else:
+        sync_diag = _analyze_pipeline_sync_and_coverage(
+            cfg=cfg,
+            variant_files=var_files,
+            binary_files=bin_files,
+            trad_rows=df_trad.to_dict("records") if not df_trad.empty else [],
+            check_rows=df_ck.to_dict("records") if not df_ck.empty else [],
+            metric_rows=df_m.to_dict("records") if not df_m.empty else [],
+            strace_rows=df_s.to_dict("records") if not df_s.empty else [],
+            eval_rows=df_eval.to_dict("records") if not df_eval.empty else [],
+        )
 
     # 0. Report Scope (1a / 1b / 1c) & Downstream Re-run Check
     report_df = df_eval if not df_eval.empty else df_m
@@ -4783,7 +5184,11 @@ def cmd_report():
         else:
             scope_lines.append(f"• [dim]○ {b_title}: Chưa chạy (lệnh '{cmd_code}').[/]")
 
-    if sync_diag["needed_steps"]:
+    if is_snapshot:
+        scope_lines.append(
+            f"\n[bold green]✔ PHIÊN BẢN SNAPSHOT:[/] Đang xem bản lưu hoàn chỉnh [white]{selected_snap['archive']}[/] (độc lập với dữ liệu mới bên ngoài)."
+        )
+    elif sync_diag["needed_steps"]:
         sync_detail = []
         if sync_diag["unvalidated_vars"] or sync_diag["unvalidated_bins"]:
             sync_detail.append(f"+{len(sync_diag['unvalidated_vars'])} .c / +{len(sync_diag['unvalidated_bins'])} bin chưa validate")
@@ -4819,9 +5224,14 @@ def cmd_report():
     cov_tbl.add_column("Chi Tiết Kết Quả Hiện Có", style="white")
 
     # 1a
+    snap_eval_has = lambda m: (not df_eval.empty and "type" in df_eval.columns and not df_eval[df_eval["type"] == m].empty)
     if var_files:
         models_1a = sorted({os.path.basename(v).split("__")[1] for v in var_files if "__" in os.path.basename(v)})
         cov_tbl.add_row("1a · LLM Source (generate)", "[bold green]✔ ĐÃ CHẠY[/]", f"{len(var_files)} biến thể .c ({', '.join(models_1a)})")
+    elif is_snapshot and snap_eval_has("LLM"):
+        sub_1a = df_eval[df_eval["type"] == "LLM"]
+        models_1a = sorted(sub_1a["model"].dropna().astype(str).unique()) if "model" in sub_1a.columns else []
+        cov_tbl.add_row("1a · LLM Source (generate)", "[bold green]✔ TRONG SNAPSHOT[/]", f"{len(sub_1a)} mẫu RETAIN ({', '.join(models_1a) or '-'})")
     else:
         cov_tbl.add_row("1a · LLM Source (generate)", "[yellow]○ CHƯA CHẠY[/]", "[dim]Chưa có biến thể .c — chạy lệnh '3a' (generate)[/]")
 
@@ -4830,6 +5240,9 @@ def cmd_report():
         bl_ok = sum(1 for r in binllm_rows if r.get("success"))
         tot_applied = sum(int(r.get("patches_applied", 0)) for r in binllm_rows)
         cov_tbl.add_row("1b · Binary LLM (bin-llm)", "[bold green]✔ ĐÃ CHẠY[/]" if bl_ok > 0 else "[yellow]⚠ ĐÃ THỬ (0 OK)[/]", f"{bl_ok}/{len(binllm_rows)} binary vá thành công ({tot_applied} patch)")
+    elif is_snapshot and snap_eval_has("BINARY_LLM"):
+        sub_1b = df_eval[df_eval["type"] == "BINARY_LLM"]
+        cov_tbl.add_row("1b · Binary LLM (bin-llm)", "[bold green]✔ TRONG SNAPSHOT[/]", f"{len(sub_1b)} mẫu RETAIN")
     else:
         cov_tbl.add_row("1b · Binary LLM (bin-llm)", "[yellow]○ CHƯA CHẠY[/]", "[dim]Chưa có dữ liệu — chạy lệnh '3b' (bin-llm)[/]")
 
@@ -4847,6 +5260,11 @@ def cmd_report():
             cov_tbl.add_row("1c · MetaMe Baseline", "[bold green]✔ ĐÃ CHẠY[/]" if mm_ok > 0 else "[yellow]⚠ LỖI/SKIP[/]", f"{mm_ok}/{len(mm_df)} binaries MetaMe")
         else:
             cov_tbl.add_row("1c · MetaMe Baseline", "[yellow]○ CHƯA CÓ[/]", "[dim]Chưa cài MetaMe hoặc chưa chạy MetaMe[/]")
+    elif is_snapshot and (snap_eval_has("COMPILER_FLAG") or snap_eval_has("METAME")):
+        cf_n = int((df_eval["type"] == "COMPILER_FLAG").sum())
+        mm_n = int((df_eval["type"] == "METAME").sum())
+        cov_tbl.add_row("1c · Compiler Flags", "[bold green]✔ TRONG SNAPSHOT[/]" if cf_n else "[yellow]○ CHƯA CÓ[/]", f"{cf_n} mẫu (-O0/-O1/-O3/-Os/-O2_noinline)" if cf_n else "-")
+        cov_tbl.add_row("1c · MetaMe Baseline", "[bold green]✔ TRONG SNAPSHOT[/]" if mm_n else "[yellow]○ CHƯA CÓ[/]", f"{mm_n} mẫu MetaMe" if mm_n else "-")
     else:
         cov_tbl.add_row("1c · Baselines (Flags/MetaMe)", "[yellow]○ CHƯA CHẠY[/]", "[dim]Chưa có dữ liệu — chạy lệnh '3c' (baselines)[/]")
 
@@ -4863,22 +5281,29 @@ def cmd_report():
             drop_n = int((df_ck["c5_gate"] == "DROP").sum())
             parts_2.append(f"Checklist: RETAIN={ret_n}, No-Op={noop_n}, DROP={drop_n}")
         cov_tbl.add_row("2  · Validation (validate)", "[bold green]✔ ĐÃ CHẠY[/]", " | ".join(parts_2))
+    elif is_snapshot and not df_eval.empty and "type" in df_eval.columns:
+        non_o_2 = df_eval[df_eval["type"] != "ORIGINAL"]
+        cov_tbl.add_row("2  · Validation (validate)", "[bold green]✔ TRONG SNAPSHOT[/]", f"{len(non_o_2)} mẫu RETAIN đã vào đánh giá")
     else:
         cov_tbl.add_row("2  · Validation (validate)", "[yellow]○ CHƯA CHẠY[/]", "[dim]Chưa có kết quả kiểm thử — chạy lệnh '4' (validate)[/]")
 
     # 3 Analysis
     if not df_m.empty:
         cov_tbl.add_row("3a · Radare2 Static (m1..m8)", "[bold green]✔ ĐÃ CHẠY[/]", f"{len(df_m)} binaries trong metrics.csv")
+    elif is_snapshot and not df_eval.empty and "fixed_m1" in df_eval.columns and df_eval["fixed_m1"].notna().any():
+        cov_tbl.add_row("3a · Radare2 Static (m1..m8)", "[bold green]✔ TRONG SNAPSHOT[/]", f"{len(df_eval)} binaries trong consolidated_evaluation.csv")
     else:
         cov_tbl.add_row("3a · Radare2 Static (m1..m8)", "[yellow]○ CHƯA CHẠY[/]", "[dim]Chưa có metrics.csv — chạy lệnh '5' (analyze)[/]")
 
     if not df_s.empty:
         cov_tbl.add_row("3b · strace 3-gram Syscall", "[bold green]✔ ĐÃ CHẠY[/]", f"{len(df_s)} binaries trong syscall_traces.csv")
+    elif is_snapshot and not df_eval.empty and "ngram_3_similarity_to_base" in df_eval.columns and df_eval["ngram_3_similarity_to_base"].notna().any():
+        cov_tbl.add_row("3b · strace 3-gram Syscall", "[bold green]✔ TRONG SNAPSHOT[/]", f"{len(df_eval)} binaries trong consolidated_evaluation.csv")
     else:
         cov_tbl.add_row("3b · strace 3-gram Syscall", "[yellow]○ CHƯA CHẠY[/]", "[dim]Chưa có syscall_traces.csv — chạy lệnh '5' (analyze)[/]")
 
     # 4 Evaluation
-    stale_s4_reason = _check_stage4_staleness()
+    stale_s4_reason = None if is_snapshot else _check_stage4_staleness()
     if not df_d.empty and not df_y.empty and os.path.exists(summary_md) and stale_s4_reason:
         cov_tbl.add_row("4  · Evaluation & Charts", "[bold yellow]↻ STALE (CŨ)[/]", f"{stale_s4_reason} — chạy lại '6' (evaluate)")
     elif not df_d.empty and not df_y.empty and os.path.exists(summary_md):
@@ -5714,7 +6139,19 @@ def cmd_clean():
             break
 
         elif choice == "1":
-            targets = list(inv["binaries"]) + list(inv["results"])
+            snaps = _discover_report_snapshots()
+            keep_snaps = False
+            if snaps:
+                keep_snaps = Confirm.ask(
+                    f"Giữ lại [cyan]{len(snaps)}[/] Archive Snapshot đã hoàn thành trong [cyan]results/[/] (chỉ xóa phiên hiện tại)?",
+                    default=True,
+                )
+            snap_prefixes = tuple(os.path.abspath(s["path"]) + os.sep for s in snaps) if keep_snaps else ()
+            res_targets = [
+                p for p in inv["results"]
+                if not snap_prefixes or not os.path.abspath(p).startswith(snap_prefixes)
+            ]
+            targets = list(inv["binaries"]) + res_targets
             clean_vars = False
             if inv["variants"]:
                 clean_vars = Confirm.ask(
@@ -5723,7 +6160,10 @@ def cmd_clean():
                 )
             if clean_vars:
                 targets.extend(inv["variants"])
-            _preview_and_confirm_delete("Full Reset (binaries + results" + (" + variants)" if clean_vars else ")"), targets)
+            _preview_and_confirm_delete(
+                "Phiên hiện tại (binaries + results" + (" - giữ snapshots" if keep_snaps else "") + (" + variants)" if clean_vars else ")"),
+                targets,
+            )
 
         elif choice == "2":
             axes = []
@@ -5929,6 +6369,8 @@ def cmd_interactive():
                 elif base_cmd in ["6", "evaluate"]:
                     cmd_evaluate()
                 elif base_cmd in ["7", "run-all", "run_all"]:
+                    if _guard_incomplete_run_before_start("Chuỗi Run-All", interactive=True) != "proceed":
+                        continue
                     console.print("")
                     console.print(Rule("[bold cyan]Chuỗi Nghiên Cứu Tự Động (Run-All Pipeline)[/]", align="left", style="cyan"))
                     picked_all = _prompt_benchmark_selection(
@@ -5940,7 +6382,7 @@ def cmd_interactive():
                         continue
                     shared_targets = [bm["file"] for bm in picked_all]
                     cmd_baselines(auto_confirm=True, target_files=shared_targets)
-                    if not cmd_generate(from_run_all=True, preset_targets=shared_targets):
+                    if not cmd_generate(from_run_all=True, preset_targets=shared_targets, skip_incomplete_guard=True):
                         console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả Kaggle để chạy tiếp Stage 2–4![/]")
                         continue
                     cmd_validate(auto_confirm=True)
@@ -5948,6 +6390,8 @@ def cmd_interactive():
                     cmd_evaluate(auto_confirm=True)
                     cmd_status()
                 elif base_cmd in ["8", "traditional", "trad"]:
+                    if _guard_incomplete_run_before_start("Trọn Gói Traditional", interactive=True) != "proceed":
+                        continue
                     console.print("")
                     console.print(Rule("[bold cyan]Trọn Gói Baseline Truyền Thống (No-LLM Pipeline)[/]", align="left", style="cyan"))
                     cmd_baselines(auto_confirm=True)
@@ -5958,7 +6402,8 @@ def cmd_interactive():
                 elif base_cmd in ["9", "0", "clean", "tree", "prune"]:
                     cmd_clean()
                 elif base_cmd in ["10", "report", "summary"]:
-                    cmd_report()
+                    snap_arg = " ".join(parts[1:]).strip() or None
+                    cmd_report(snapshot=snap_arg, interactive=(snap_arg is None))
                 elif base_cmd in ["11", "sync", "git-sync"]:
                     cmd_sync()
                     watcher.refresh_baseline()
@@ -6051,7 +6496,8 @@ def main():
     subparsers.add_parser("evaluate", help="Compute distance divergence, charts & YARA report")
 
     # report
-    subparsers.add_parser("report", help="Print comprehensive evaluation report (completed vs unrun)")
+    rep_p = subparsers.add_parser("report", help="Print comprehensive evaluation report (completed vs unrun)")
+    rep_p.add_argument("--snapshot", help="Archive snapshot folder name, index (#), 'latest', or 'current'")
 
     # traditional
     subparsers.add_parser("traditional", help="Execute complete non-LLM traditional baseline pipeline")
@@ -6109,7 +6555,10 @@ def main():
     elif args.subcommand == "evaluate":
         cmd_evaluate()
     elif args.subcommand == "report":
-        cmd_report()
+        cmd_report(
+            snapshot=getattr(args, "snapshot", None),
+            interactive=(not args.batch and not getattr(args, "snapshot", None) and sys.stdin.isatty()),
+        )
     elif args.subcommand == "clean":
         cmd_clean()
     elif args.subcommand == "sync":
@@ -6119,18 +6568,22 @@ def main():
     elif args.subcommand in ["deps", "install-deps"]:
         cmd_deps()
     elif args.subcommand == "traditional":
-        cmd_baselines(auto_confirm=True)
-        cmd_validate(auto_confirm=True)
-        cmd_analyze(auto_confirm=True)
-        cmd_evaluate(auto_confirm=True)
-        cmd_report()
-    elif args.subcommand == "run-all":
-        cmd_baselines(auto_confirm=True)
-        if cmd_generate(from_run_all=True):
+        is_tty = (not args.batch and sys.stdin.isatty())
+        if _guard_incomplete_run_before_start("Trọn Gói Traditional", interactive=is_tty) == "proceed":
+            cmd_baselines(auto_confirm=True)
             cmd_validate(auto_confirm=True)
             cmd_analyze(auto_confirm=True)
             cmd_evaluate(auto_confirm=True)
             cmd_report()
+    elif args.subcommand == "run-all":
+        is_tty = (not args.batch and sys.stdin.isatty())
+        if _guard_incomplete_run_before_start("Chuỗi Run-All", interactive=is_tty) == "proceed":
+            cmd_baselines(auto_confirm=True)
+            if cmd_generate(from_run_all=True, skip_incomplete_guard=True):
+                cmd_validate(auto_confirm=True)
+                cmd_analyze(auto_confirm=True)
+                cmd_evaluate(auto_confirm=True)
+                cmd_report()
 
     if not args.batch:
         cmd_interactive()
