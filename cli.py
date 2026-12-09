@@ -1722,18 +1722,20 @@ def _handle_watch_command(watcher: Optional[RemoteUpdateWatcher], arg: str, has_
         console.print("[dim]Cú pháp: watch [status | now | on | off | <giây>][/]")
 
 
-# (import_name, pip_spec, description, required)
+# (import_name, pip_spec, description, required, linux_only)
 DEPENDENCY_SPECS = (
-    ("rich", "rich>=13.0.0", "Hiển thị giao diện CLI, bảng & màu", True),
-    ("requests", "requests>=2.28.0", "Gọi API LLM & kiểm tra kết nối mạng", True),
-    ("numpy", "numpy>=1.24.0", "Tính toán vector khoảng cách ở Stage 4", True),
-    ("pandas", "pandas>=2.0.0", "Xử lý bảng CSV & xuất báo cáo tổng hợp", True),
-    ("matplotlib", "matplotlib>=3.7.0", "Vẽ biểu đồ Radar & Divergence comparison", True),
-    ("kaggle", "kaggle>=1.6.0", "Đẩy/kéo job huấn luyện trên Kaggle Cloud", True),
-    ("six", "six>=1.16.0", "Thư viện phụ trợ của Kaggle CLI", True),
-    ("tqdm", "tqdm>=4.65.0", "Thanh tiến trình xử lý", True),
-    ("r2pipe", "r2pipe>=1.9.0", "Phân tích chỉ số binary Radare2 Stage 3 (WSL/Linux)", os.name != "nt"),
-    ("prompt_toolkit", "prompt_toolkit>=3.0.0", "Bật thông báo remote realtime tức thì ngay khi chờ lệnh", False),
+    ("rich", "rich>=13.0.0", "Hiển thị giao diện CLI, bảng & màu", True, False),
+    ("requests", "requests>=2.28.0", "Gọi API LLM & kiểm tra kết nối mạng", True, False),
+    ("numpy", "numpy>=1.24.0", "Tính toán vector khoảng cách ở Stage 4", True, False),
+    ("pandas", "pandas>=2.0.0", "Xử lý bảng CSV & xuất báo cáo tổng hợp", True, False),
+    ("matplotlib", "matplotlib>=3.7.0", "Vẽ biểu đồ Radar & Divergence comparison", True, False),
+    ("kaggle", "kaggle>=1.6.0", "Đẩy/kéo job huấn luyện trên Kaggle Cloud", True, False),
+    ("six", "six>=1.16.0", "Thư viện phụ trợ của Kaggle CLI", True, False),
+    ("tqdm", "tqdm>=4.65.0", "Thanh tiến trình xử lý", True, False),
+    ("r2pipe", "r2pipe>=1.9.0", "Phân tích chỉ số binary Radare2 Stage 3 (WSL/Linux)", os.name != "nt", False),
+    ("keystone", "keystone-engine", "Biên dịch lại ASM vá ELF cho Phase 1b (bin-llm, WSL/Linux)", False, True),
+    ("metame", "metame", "Biến hình mã máy đối chứng Phase 1c·2 (baselines, WSL/Linux)", False, True),
+    ("prompt_toolkit", "prompt_toolkit>=3.0.0", "Bật thông báo remote realtime tức thì ngay khi chờ lệnh", False, False),
 )
 
 
@@ -1750,16 +1752,23 @@ def inspect_dependencies() -> dict:
     installed = []
     missing_required = []
     missing_optional = []
-    for mod_name, pip_spec, desc, required in DEPENDENCY_SPECS:
+    for mod_name, pip_spec, desc, required, linux_only in DEPENDENCY_SPECS:
+        if linux_only and os.name == "nt":
+            continue
         spec = importlib.util.find_spec(mod_name)
+        is_ok = spec is not None
+        ver_str = _installed_pkg_version(pip_spec) if is_ok else ""
+        if not is_ok and mod_name == "metame" and shutil.which("metame"):
+            is_ok = True
+            ver_str = "cli"
         item = {
             "module": mod_name,
             "pip_spec": pip_spec,
             "desc": desc,
             "required": required,
-            "version": _installed_pkg_version(pip_spec) if spec is not None else "",
+            "version": ver_str,
         }
-        if spec is not None:
+        if is_ok:
             installed.append(item)
         elif required:
             missing_required.append(item)
@@ -1773,7 +1782,9 @@ def inspect_dependencies() -> dict:
     if os.name != "nt":
         for tool_bin, desc in (
             ("gcc", "Biên dịch kiểm thử Stage 2 (validate)"),
+            ("objdump", "Tháo hợp ngữ ASM cho Phase 1b (bin-llm)"),
             ("r2", "Radare2 phân tích chỉ số Stage 3 (analyze)"),
+            ("rasm2", "Dự phòng assemble ASM cho Phase 1b (nếu thiếu keystone)"),
             ("strace", "Theo dõi syscall Stage 3 (analyze)"),
         ):
             t_item = {"name": tool_bin, "desc": desc, "required": False}
