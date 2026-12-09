@@ -2073,12 +2073,20 @@ def _analyze_pipeline_sync_and_coverage(
     cur_var_stems = {os.path.basename(v).split("__")[0] for v in cur_var_files}
     missing_1a_stems = [s for s in all_stems if s not in cur_var_stems] if cur_var_files else list(all_stems)
 
+    has_cg_1a = any("__cot.c" not in os.path.basename(v) for v in cur_var_files)
+    has_cot_1a = any("__cot.c" in os.path.basename(v) for v in cur_var_files)
     if not cur_var_files:
         has_cur_prof_1a = False
+        missing_profs_1a = ["codegenome", "cot_strict"] if cur_prof == "both" else [cur_prof]
+    elif cur_prof == "both":
+        missing_profs_1a = [p for p, ok in (("codegenome", has_cg_1a), ("cot_strict", has_cot_1a)) if not ok]
+        has_cur_prof_1a = (len(missing_profs_1a) == 0)
     elif cur_prof == "cot_strict":
-        has_cur_prof_1a = any("__cot.c" in os.path.basename(v) for v in cur_var_files)
+        has_cur_prof_1a = has_cot_1a
+        missing_profs_1a = [] if has_cot_1a else ["cot_strict"]
     else:
-        has_cur_prof_1a = any("__cot.c" not in os.path.basename(v) for v in cur_var_files)
+        has_cur_prof_1a = has_cg_1a
+        missing_profs_1a = [] if has_cg_1a else ["codegenome"]
 
     missing_orig_stems = [bm["stem"] for bm in benchmarks if not bm["has_orig"]]
     trad_stems = {str(r.get("source") or "") for r in trad_rows if r.get("source")}
@@ -2120,6 +2128,7 @@ def _analyze_pipeline_sync_and_coverage(
         "cur_var_files": cur_var_files,
         "missing_1a_stems": missing_1a_stems,
         "has_cur_prof_1a": has_cur_prof_1a,
+        "missing_profs_1a": missing_profs_1a,
         "missing_orig_stems": missing_orig_stems,
         "missing_trad_stems": missing_trad_stems,
         "unvalidated_vars": unvalidated_vars,
@@ -2158,7 +2167,12 @@ def cmd_status():
 
     info_table.add_row("Random Seeds", f"[dim white]{cfg.get('seeds')}[/]")
     p_prof = cfg.get("prompt_profile", "codegenome")
-    p_label = "[cyan]codegenome[/] [dim](Repo 5-Focus)[/]" if p_prof == "codegenome" else "[magenta]cot_strict[/] [dim](Paper CoT + Strict C99)[/]"
+    if p_prof == "both":
+        p_label = "[bold green]both[/] [dim](codegenome + cot_strict)[/]"
+    elif p_prof == "cot_strict":
+        p_label = "[magenta]cot_strict[/] [dim](Paper CoT + Strict C99)[/]"
+    else:
+        p_label = "[cyan]codegenome[/] [dim](Repo 5-Focus)[/]"
     info_table.add_row("Default Prompt", p_label)
 
     # Git commit identity & latest commit visibility
@@ -2276,7 +2290,8 @@ def cmd_status():
         if sync_diag["missing_1a_stems"]:
             st1a_cur = f"[bold yellow]PARTIAL ({len(cur_var_files)} .c | +{len(sync_diag['missing_1a_stems'])} src)[/]"
         elif not sync_diag["has_cur_prof_1a"]:
-            st1a_cur = f"[bold yellow]DONE ({len(cur_var_files)} .c | thiếu {cur_prof})[/]"
+            miss_p_txt = ", ".join(sync_diag.get("missing_profs_1a") or [cur_prof])
+            st1a_cur = f"[bold yellow]DONE ({len(cur_var_files)} .c | thiếu {miss_p_txt})[/]"
         else:
             st1a_cur = f"[bold green]DONE ({len(cur_var_files)} .c)[/]"
     else:
@@ -2488,7 +2503,8 @@ def cmd_status():
         if sync_diag["missing_1a_stems"]:
             sync_notes.append(f"• [bold yellow]Data mới trong source/[/] chưa có 1a cho {cur_model}: [cyan]{', '.join(sync_diag['missing_1a_stems'])}[/] ➔ chạy [bold cyan]3a[/].")
         if not sync_diag["has_cur_prof_1a"]:
-            sync_notes.append(f"• [bold yellow]Profile '{cur_prof}'[/] chưa sinh cho {cur_model} ➔ chạy [bold cyan]3a[/] với profile [magenta]{cur_prof}[/].")
+            miss_p_txt = ", ".join(sync_diag.get("missing_profs_1a") or [cur_prof])
+            sync_notes.append(f"• [bold yellow]Profile '{miss_p_txt}'[/] chưa sinh cho {cur_model} ➔ chạy [bold cyan]3a[/] với profile [magenta]{miss_p_txt}[/].")
     if sync_diag["missing_orig_stems"]:
         sync_notes.append(f"• [bold yellow]Data mới chưa có baseline 1c (__ORIGINAL):[/] [cyan]{', '.join(sync_diag['missing_orig_stems'])}[/] ➔ chạy [bold cyan]3c (baselines)[/].")
     if sync_diag["needed_steps"]:
@@ -2620,9 +2636,9 @@ def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
 
     cur_prof = cfg.get("prompt_profile", "codegenome")
     prof_choice = Prompt.ask(
-        "\nChọn Default Prompt Profile ([cyan]codegenome[/] = Repo gốc 5-Focus | [magenta]cot_strict[/] = Paper CoT + Chặt C99)",
-        choices=["codegenome", "cot_strict", "back"],
-        default=cur_prof if cur_prof in ["codegenome", "cot_strict"] else "codegenome"
+        "\nChọn Default Prompt Profile ([cyan]codegenome[/] = Repo gốc 5-Focus | [magenta]cot_strict[/] = Paper CoT + Chặt C99 | [green]both[/] = Cả 2)",
+        choices=["codegenome", "cot_strict", "both", "back"],
+        default=cur_prof if cur_prof in ["codegenome", "cot_strict", "both"] else "codegenome"
     )
     if prof_choice not in ["back", "b"]:
         cfg["prompt_profile"] = prof_choice
@@ -2857,7 +2873,68 @@ def _prompt_benchmark_selection(
         console.print(f"[bold red]✘ Lựa chọn không hợp lệ:[/] '{raw}'. Hãy nhập [yellow]1..{len(benchmarks)}[/], dạng list [yellow]1,2,3[/], [cyan]paper_core[/], [cyan]all[/], hoặc [dim]0[/].")
 
 
-def cmd_generate(from_run_all: bool = False, resume_pending: Optional[dict] = None) -> bool:
+def _get_1a_generated_files(cfg: dict) -> List[str]:
+    """Return benchmark .c filenames already generated in Phase 1a (preferring active model, else all)."""
+    variant_files = get_all_variant_files()
+    if not variant_files:
+        return []
+    cur_tag = _safe_model_tag(str(cfg.get("model") or ""))
+    cur_vars = [v for v in variant_files if _extract_model_tag_from_name(v) == cur_tag]
+    pool = cur_vars if cur_vars else variant_files
+    stems = sorted({os.path.basename(v).split("__")[0] for v in pool if "__" in os.path.basename(v)})
+    available = {bm["stem"]: bm["file"] for bm in _get_benchmark_sources()}
+    return [available[s] for s in stems if s in available]
+
+
+def _prompt_matched_benchmark_selection(
+    table_title: str,
+    cfg: dict,
+    show_orig_col: bool = False,
+) -> Optional[List[dict]]:
+    """Prompt benchmark selection for 1b/1c, defaulting & aligning to benchmarks already run in Phase 1a."""
+    benchmarks = _get_benchmark_sources()
+    all_files = [bm["file"] for bm in benchmarks]
+    core_files = [bm["file"] for bm in benchmarks if bm["is_core"]]
+    matched_1a = _get_1a_generated_files(cfg)
+
+    if matched_1a:
+        if set(matched_1a) == set(all_files):
+            def_choice = "all"
+        elif set(matched_1a) == set(core_files):
+            def_choice = "paper_core"
+        else:
+            def_choice = ",".join(f[:-2] for f in matched_1a)
+        console.print(
+            f"[bold cyan]Gợi ý đối ứng theo Phase 1a ({len(matched_1a)} benchmark):[/] "
+            f"[yellow]{', '.join(f[:-2] for f in matched_1a)}[/] [dim](nhấn Enter để chọn khớp)[/]"
+        )
+    else:
+        def_choice = "paper_core"
+
+    picked = _prompt_benchmark_selection(
+        table_title=table_title,
+        default_choice=def_choice,
+        show_orig_col=show_orig_col,
+    )
+    if not picked:
+        return None
+
+    picked_files = [bm["file"] for bm in picked]
+    missing_from_pick = [f for f in matched_1a if f not in picked_files]
+    if missing_from_pick:
+        console.print(
+            f"[bold yellow]⚠ Phase 1a đã có biến thể cho [cyan]{', '.join(f[:-2] for f in missing_from_pick)}[/] "
+            f"nhưng chưa có trong lựa chọn trên — nếu bỏ qua sẽ thiếu đối chiếu tương ứng![/]"
+        )
+        if Confirm.ask("Bổ sung luôn các benchmark đã có ở 1a cho khớp để so sánh công bằng?", default=True):
+            by_file = {bm["file"]: bm for bm in benchmarks}
+            for mf in missing_from_pick:
+                if mf in by_file and mf not in picked_files:
+                    picked.append(by_file[mf])
+    return picked
+
+
+def cmd_generate(from_run_all: bool = False, resume_pending: Optional[dict] = None, preset_targets: Optional[List[str]] = None) -> bool:
     """Trigger generation via Kaggle GPU or Commercial API with full options, pause/resume, and progress."""
     render_header()
     cfg = load_config()
@@ -2890,16 +2967,20 @@ def cmd_generate(from_run_all: bool = False, resume_pending: Optional[dict] = No
         total_tasks = len(selected_files) * per_file_1a
         engine = "commercial_api"
     else:
-        # Step 1: Dynamic Benchmark Code Selection (supports list e.g. 1,2,3)
-        picked_bms = _prompt_benchmark_selection(
-            table_title="Available C Benchmarks (Input từ source/)",
-            default_choice="paper_core",
-            show_orig_col=False,
-        )
-        if not picked_bms:
-            console.print("[yellow]Cancelled. Returning to main menu...[/]")
-            return False
-        selected_files = [bm["file"] for bm in picked_bms]
+        if preset_targets:
+            selected_files = list(preset_targets)
+            console.print(f"[cyan]Targets (đồng bộ từ Run-All):[/] [yellow]{', '.join(selected_files)}[/]")
+        else:
+            # Step 1: Dynamic Benchmark Code Selection (supports list e.g. 1,2,3)
+            picked_bms = _prompt_benchmark_selection(
+                table_title="Available C Benchmarks (Input từ source/)",
+                default_choice="paper_core",
+                show_orig_col=False,
+            )
+            if not picked_bms:
+                console.print("[yellow]Cancelled. Returning to main menu...[/]")
+                return False
+            selected_files = [bm["file"] for bm in picked_bms]
 
         # Step 2: Dynamic Focus Strategies Selection (supports list e.g. 1,2)
         focus_items = _get_prompt_focuses()
@@ -3157,6 +3238,13 @@ def cmd_generate(from_run_all: bool = False, resume_pending: Optional[dict] = No
 
         console.print(summary_table)
         console.print(f"\n[bold green]✔ Generation finished! Variants saved in {VARIANTS_DIR}/[/]")
+        trad_stems = {str(r.get("source") or "") for r in _read_csv_rows(os.path.join(RESULTS_DIR, "traditional_baselines.csv"))}
+        missing_1c = [sf[:-2] for sf in selected_files if sf[:-2] not in trad_stems]
+        if missing_1c:
+            console.print(
+                f"[bold yellow]⚠ Lưu ý đối chiếu:[/] Các benchmark [cyan]{', '.join(missing_1c)}[/] chưa có baseline 1c "
+                f"➔ nhớ chạy [bold cyan]3c (baselines)[/] trên cùng benchmark để tính được DivRatio!"
+            )
         console.print("[dim]Next Step: Run [bold yellow]4 (validate)[/] to compile and test functional equivalence.[/]\n")
         update_pipeline_state("1a", "done")
         _sync_github_repo(reason=f"phase 1a commercial api ({', '.join(selected_files)})")
@@ -3893,7 +3981,7 @@ def cmd_resume(allow_pipeline_continue: bool = True) -> bool:
     return False
 
 
-def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core"):
+def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core", target_files: Optional[List[str]] = None):
     """Generate non-LLM traditional baselines (Compiler Flags -O0/-O1/-O3/-Os/-O2-noinline + MetaMe)."""
     render_header()
     from src.stage1_generator.traditional_baselines import (
@@ -3905,16 +3993,18 @@ def cmd_baselines(auto_confirm: bool = False, target_mode: str = "paper_core"):
         console.print(f"[bold red]✘ No standalone C benchmark files found in {SOURCE_DIR}![/]")
         return
 
-    if auto_confirm:
+    if target_files:
+        selected_files = list(target_files)
+    elif auto_confirm:
         if target_mode == "all":
             selected_files = [bm["file"] for bm in benchmarks]
         else:
             selected_files = [bm["file"] for bm in benchmarks if bm["is_core"]] or [bm["file"] for bm in benchmarks]
     else:
         console.print("[bold cyan]Phase 1c: Non-LLM Traditional Baselines (Compiler Flags & MetaMe)[/]\n")
-        picked = _prompt_benchmark_selection(
+        picked = _prompt_matched_benchmark_selection(
             table_title="Available C Benchmarks for Traditional Baselines (Input từ source/)",
-            default_choice="paper_core",
+            cfg=load_config(),
             show_orig_col=True,
         )
         if not picked:
@@ -4067,9 +4157,9 @@ def cmd_binary_llm(auto_confirm: bool = False, target_mode: str = "paper_core", 
         ollama_url = cfg.get("ollama_url", "http://localhost:11434")
     else:
         console.print("[bold cyan]Phase 1b: Binary-Level LLM Mutation (Paper Section 5.3)[/]\n")
-        picked = _prompt_benchmark_selection(
+        picked = _prompt_matched_benchmark_selection(
             table_title="Available Targets for Binary-Level LLM (Input từ source/ & binaries/)",
-            default_choice="paper_core",
+            cfg=cfg,
             show_orig_col=True,
         )
         if not picked:
@@ -5046,6 +5136,59 @@ def cmd_report():
                         f"[white]Cao nhất ở [bold green]{top_f_lbl}[/] ({foc_means.max():.3f})  |  Thấp nhất ở [bold yellow]{min_f_lbl}[/] ({foc_means.min():.3f})[/]",
                     ))
             render_threshold_notes(console, foc_items)
+
+            from src.stage4_evaluator.reporter import compute_matched_benchmark_subset
+            cov_info = compute_matched_benchmark_subset(non_orig)
+            if cov_info["has_mismatch"]:
+                cov_notes = [f"{method_branch_tag.get(k, k)}: {len(v)} ({', '.join(sorted(v))})" for k, v in cov_info["method_sources"].items()]
+                if len(cov_info["llm_model_sources"]) > 1:
+                    cov_notes += [f"Model {k}: {len(v)} ({', '.join(sorted(v))})" for k, v in cov_info["llm_model_sources"].items()]
+                console.print(Panel(
+                    f"[bold yellow]⚠ Phát hiện lệch số lượng benchmark giữa các nhánh / model:[/]\n"
+                    f"  • {' ; '.join(cov_notes)}\n"
+                    f"[dim]Các bảng 3a–3d ở trên tính trên toàn bộ dữ liệu hiện có của từng nhóm. Để so sánh công bằng khi số benchmark khác nhau (vd 3 bài vs 5 bài), dùng bảng 3e chỉ lọc trên tập benchmark giao nhau.[/]",
+                    title="[bold yellow]Cảnh Báo Độ Phủ Benchmark Không Đều[/]",
+                    box=box.ROUNDED,
+                    border_style="yellow",
+                ))
+                if cov_info["matched_sources"]:
+                    sub_matched = non_orig[non_orig["source"].isin(cov_info["matched_sources"])].copy()
+                    if "model" not in sub_matched.columns:
+                        sub_matched["model"] = "-"
+                    else:
+                        sub_matched["model"] = sub_matched["model"].fillna("-").astype(str)
+                    matched_tbl = Table(
+                        box=box.ROUNDED,
+                        padding=(0, 1),
+                        title=f"3e. Đối Chiếu Công Bằng Trên Tập Giao Nhau ({len(cov_info['matched_sources'])} bài: {', '.join(cov_info['matched_sources'])})",
+                    )
+                    matched_tbl.add_column("Method", style="bold cyan", no_wrap=True)
+                    matched_tbl.add_column("Model", style="white", overflow="fold", min_width=10)
+                    matched_tbl.add_column("N(Pass)", justify="right", no_wrap=True)
+                    matched_tbl.add_column("Paper Raw", justify="right", no_wrap=True)
+                    matched_tbl.add_column("FixNorm", justify="right", no_wrap=True)
+                    matched_tbl.add_column("No-m1", justify="right", no_wrap=True)
+                    matched_tbl.add_column("Div(R/F)", justify="right", no_wrap=True)
+                    matched_tbl.add_column("StrOR/ByteOR", justify="right", no_wrap=True)
+                    for (mtype, mdl), grp in sub_matched.groupby(["type", "model"], dropna=False):
+                        pass_rate, p_raw, _, _, _, _, _, _, _, yo_ev, f_mean, nm1_mean, _, div_str, bo_ev = _calc_group_stats(grp)
+                        matched_tbl.add_row(
+                            method_branch_tag.get(str(mtype), str(mtype)),
+                            str(mdl),
+                            f"{len(grp)}({pass_rate})",
+                            p_raw,
+                            f_mean,
+                            nm1_mean,
+                            div_str,
+                            f"{yo_ev} / {bo_ev}",
+                        )
+                    console.print(matched_tbl)
+                else:
+                    console.print("  [yellow]○ Không có benchmark nào giao nhau giữa tất cả các phương pháp/model.[/]")
+            else:
+                console.print(
+                    f"  [dim green]✔ Độ phủ benchmark đồng nhất ({len(cov_info['all_sources'])} bài chung: {', '.join(cov_info['all_sources'])}).[/]"
+                )
         else:
             console.print("  [yellow]○ Mới chỉ có bản gốc ORIGINAL, chưa có biến thể/baseline nào được đo.[/]")
 
@@ -5785,8 +5928,16 @@ def cmd_interactive():
                 elif base_cmd in ["7", "run-all", "run_all"]:
                     console.print("")
                     console.print(Rule("[bold cyan]Chuỗi Nghiên Cứu Tự Động (Run-All Pipeline)[/]", align="left", style="cyan"))
-                    cmd_baselines(auto_confirm=True)
-                    if not cmd_generate(from_run_all=True):
+                    picked_all = _prompt_benchmark_selection(
+                        table_title="Chọn Tập Benchmark Chung cho Run-All (1c Baselines + 1a LLM)",
+                        default_choice="paper_core",
+                        show_orig_col=True,
+                    )
+                    if not picked_all:
+                        continue
+                    shared_targets = [bm["file"] for bm in picked_all]
+                    cmd_baselines(auto_confirm=True, target_files=shared_targets)
+                    if not cmd_generate(from_run_all=True, preset_targets=shared_targets):
                         console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả Kaggle để chạy tiếp Stage 2–4![/]")
                         continue
                     cmd_validate(auto_confirm=True)

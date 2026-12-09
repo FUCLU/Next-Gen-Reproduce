@@ -16,6 +16,56 @@ def _safe_read_csv(path: str) -> pd.DataFrame:
     return pd.DataFrame()
 
 
+def compute_matched_benchmark_subset(non_orig: pd.DataFrame) -> dict:
+    """
+    Detect benchmark coverage mismatches across methods (1a/1b/1c) and LLM models.
+    Returns overlapping benchmark subset so 3-benchmark vs 5-benchmark runs can be fairly compared.
+    """
+    if non_orig is None or non_orig.empty or "source" not in non_orig.columns or "type" not in non_orig.columns:
+        return {
+            "all_sources": [],
+            "matched_sources": [],
+            "has_mismatch": False,
+            "method_mismatch": False,
+            "model_mismatch": False,
+            "method_sources": {},
+            "llm_model_sources": {},
+        }
+
+    all_sources = sorted(non_orig["source"].dropna().astype(str).unique())
+    all_set = set(all_sources)
+
+    method_sources = {}
+    for mtype, grp in non_orig.groupby("type"):
+        method_sources[str(mtype)] = set(grp["source"].dropna().astype(str).unique())
+
+    llm_model_sources = {}
+    if "model" in non_orig.columns:
+        llm_sub = non_orig[non_orig["type"].isin(["LLM", "BINARY_LLM"])]
+        for mdl, grp in llm_sub.groupby("model"):
+            m_str = str(mdl)
+            if m_str and m_str != "-":
+                llm_model_sources[m_str] = set(grp["source"].dropna().astype(str).unique())
+
+    method_common = set.intersection(*method_sources.values()) if method_sources else set(all_set)
+    model_common = set.intersection(*llm_model_sources.values()) if len(llm_model_sources) > 1 else set(all_set)
+    matched_sources = sorted(method_common & model_common)
+
+    method_mismatch = len(method_sources) > 1 and any(s != all_set for s in method_sources.values())
+    model_mismatch = len(llm_model_sources) > 1 and any(s != all_set for s in llm_model_sources.values())
+    has_mismatch = bool(all_set) and (method_mismatch or model_mismatch)
+
+    return {
+        "all_sources": all_sources,
+        "matched_sources": matched_sources,
+        "has_mismatch": has_mismatch,
+        "method_mismatch": method_mismatch,
+        "model_mismatch": model_mismatch,
+        "method_sources": method_sources,
+        "llm_model_sources": llm_model_sources,
+    }
+
+
 def _df_to_md(df: pd.DataFrame) -> str:
     """Render a DataFrame as a GFM Markdown table without requiring optional tabulate."""
     if df is None or df.empty:
@@ -309,6 +359,31 @@ def generate_summary(results_dir: str, output_md_path: str, date_res_dir: str = 
                         **_agg_group_metrics(grp),
                     })
                 lines.append(_df_to_md(pd.DataFrame(foc_rows)))
+            # Section 3.4: Fair Matched-Benchmark Subset (when methods or models cover unequal benchmark sets)
+            cov_info = compute_matched_benchmark_subset(non_orig)
+            if cov_info["has_mismatch"]:
+                lines.append("")
+                lines.append("### 3.4 Matched-Benchmark Fair Comparison (Overlapping Benchmarks Only)")
+                cov_notes = [f"{k}: {len(v)} ({', '.join(sorted(v))})" for k, v in cov_info["method_sources"].items()]
+                if len(cov_info["llm_model_sources"]) > 1:
+                    cov_notes += [f"Model {k}: {len(v)} ({', '.join(sorted(v))})" for k, v in cov_info["llm_model_sources"].items()]
+                lines.append(f"- **Coverage Mismatch Detected:** {'; '.join(cov_notes)}")
+                if cov_info["matched_sources"]:
+                    lines.append(f"- **Overlapping Subset ({len(cov_info['matched_sources'])} benchmarks):** `{', '.join(cov_info['matched_sources'])}`\n")
+                    sub_matched = non_orig[non_orig["source"].isin(cov_info["matched_sources"])].copy()
+                    matched_rows = []
+                    for (mtype, mdl), grp in sub_matched.groupby(["type", "model"], dropna=False):
+                        b_short = branch_map.get(str(mtype), str(mtype)).split("·")[0].strip()
+                        matched_rows.append({
+                            "Branch": b_short,
+                            "Method": mtype,
+                            "Model": mdl,
+                            **_agg_group_metrics(grp),
+                        })
+                    lines.append(_df_to_md(pd.DataFrame(matched_rows)))
+                else:
+                    lines.append("- *No overlapping benchmark shared across all compared methods/models.*")
+
         else:
             lines.append("- *Only ORIGINAL baselines exist so far; run traditional baselines or LLM generation to compare.*")
     lines.append("")
