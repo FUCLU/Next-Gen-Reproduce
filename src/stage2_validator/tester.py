@@ -8,23 +8,158 @@ import glob
 import json
 import time
 import shutil
+import signal
 import hashlib
 import tempfile
+import threading
 import urllib.request
 import urllib.error
 import subprocess
 
+try:
+    import resource
+except ImportError:
+    resource = None
 
-def run_process(binary_path: str, args: list = None, stdin_data: str = "", timeout: int = 20) -> tuple:
-    """Run binary with input and return (stdout, returncode, status)."""
-    cmd = [binary_path] + (args or [])
+
+_DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024  # 1 MiB cap prevents OOM on infinite-printf variants
+
+
+def _kill_proc_tree(proc: subprocess.Popen):
+    """Terminate a child process and its POSIX process group safely."""
+    if proc is None or proc.poll() is not None:
+        return
+    if os.name == "posix":
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+            return
+        except ProcessLookupError:
+            return
+        except Exception:
+            pass
     try:
-        p = subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=timeout)
-        return p.stdout, p.returncode, "ok"
-    except subprocess.TimeoutExpired:
-        return "", -1, "timeout"
+        proc.kill()
+    except Exception:
+        pass
+
+
+def _apply_child_limits():
+    """Bound child memory, file size, and core dumps on POSIX to protect the host runner."""
+    if resource is None:
+        return
+    limits = [
+        (resource.RLIMIT_AS, 1024 * 1024 * 1024),   # 1 GiB virtual memory cap
+        (resource.RLIMIT_FSIZE, 64 * 1024 * 1024),   # 64 MiB max file write
+        (resource.RLIMIT_CORE, 0),                   # Disable core dumps on crash
+    ]
+    for res_id, cap in limits:
+        try:
+            _, hard = resource.getrlimit(res_id)
+            target = cap if hard == resource.RLIM_INFINITY else min(cap, hard)
+            resource.setrlimit(res_id, (target, target))
+        except Exception:
+            pass
+
+
+def run_process(
+    binary_path: str,
+    args: list = None,
+    stdin_data: str = "",
+    timeout: int = 20,
+    max_output_bytes: int = _DEFAULT_MAX_OUTPUT_BYTES,
+) -> tuple:
+    """Run binary with bounded output/memory/timeout and return (stdout, returncode, status)."""
+    cmd = [binary_path] + (args or [])
+    stdin_bytes = (stdin_data or "").encode("utf-8", errors="replace")
+    popen_kwargs = {
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.DEVNULL,
+    }
+    if os.name == "posix":
+        popen_kwargs["start_new_session"] = True
+        popen_kwargs["preexec_fn"] = _apply_child_limits
+
+    proc = None
+    timer = None
+    feeder = None
+    timed_out = threading.Event()
+    overflowed = threading.Event()
+
+    try:
+        proc = subprocess.Popen(cmd, **popen_kwargs)
+
+        def _on_timeout():
+            timed_out.set()
+            _kill_proc_tree(proc)
+
+        timer = threading.Timer(timeout, _on_timeout)
+        timer.daemon = True
+        timer.start()
+
+        if stdin_bytes:
+            def _feed_stdin():
+                try:
+                    proc.stdin.write(stdin_bytes)
+                    proc.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    pass
+                finally:
+                    try:
+                        proc.stdin.close()
+                    except Exception:
+                        pass
+
+            feeder = threading.Thread(target=_feed_stdin, daemon=True)
+            feeder.start()
+        else:
+            try:
+                proc.stdin.close()
+            except Exception:
+                pass
+
+        chunks = []
+        total_bytes = 0
+        read_fn = getattr(proc.stdout, "read1", proc.stdout.read)
+        while True:
+            chunk = read_fn(65536)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > max_output_bytes:
+                overflowed.set()
+                _kill_proc_tree(proc)
+                break
+            chunks.append(chunk)
+
+        if timer is not None:
+            timer.cancel()
+        try:
+            proc.stdout.close()
+        except Exception:
+            pass
+        if feeder is not None:
+            feeder.join(timeout=0.5)
+
+        try:
+            rc = proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            _kill_proc_tree(proc)
+            rc = proc.wait()
+
+        if overflowed.is_set():
+            return "", -1, "output_limit"
+        if timed_out.is_set():
+            return "", -1, "timeout"
+
+        stdout_text = b"".join(chunks).decode("utf-8", errors="replace").replace("\r\n", "\n")
+        return stdout_text, rc, "ok"
     except Exception as e:
+        _kill_proc_tree(proc)
         return "", -1, f"crash:{str(e)}"
+    finally:
+        if timer is not None:
+            timer.cancel()
 
 
 def test_crypto_aes(binary_path: str) -> dict:
@@ -104,13 +239,16 @@ def test_rest_api(binary_path: str) -> dict:
 
     proc = None
     try:
-        proc = subprocess.Popen(
-            [binary_path],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True
-        )
+        popen_kwargs = {
+            "stdin": subprocess.PIPE,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "text": True,
+        }
+        if os.name == "posix":
+            popen_kwargs["start_new_session"] = True
+            popen_kwargs["preexec_fn"] = _apply_child_limits
+        proc = subprocess.Popen([binary_path], **popen_kwargs)
         # Wait briefly for MHD daemon to bind port 8888
         ready = False
         for _ in range(25):
@@ -177,8 +315,11 @@ def test_rest_api(binary_path: str) -> dict:
             try:
                 proc.communicate(input="\n", timeout=3)
             except Exception:
-                proc.kill()
-                proc.wait()
+                _kill_proc_tree(proc)
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    pass
 
     status = "pass" if passed == total else (failure_reason or "fail")
     return {"binary": b_name, "source": "rest_api", "passed": passed, "total": total, "status": status, "weak": 0}
@@ -213,8 +354,8 @@ def test_binary(binary_path: str, tests_json_path: str, baseline_path: str = Non
     failure_reason = ""
     for c in cases:
         stdout, rc, status = run_process(binary_path, c.get("args", []), c.get("stdin", ""))
-        if status == "timeout":
-            failure_reason = "timeout"
+        if status in ("timeout", "output_limit"):
+            failure_reason = status
             break
         elif status.startswith("crash"):
             failure_reason = "crash"
@@ -562,7 +703,7 @@ def evaluate_phase2_checklist(
             total_n = int(t_rec.get("total", 0))
             is_weak = int(t_rec.get("weak", 0))
 
-            if t_st in ("timeout", "crash", "crash_on_start", "server_unresponsive") or str(t_st).startswith("crash"):
+            if t_st in ("timeout", "output_limit", "crash", "crash_on_start", "server_unresponsive") or str(t_st).startswith("crash"):
                 c3_status = "FAIL"
                 c4_status = f"FAIL ({passed_n}/{total_n})"
                 c5_gate = "DROP"
