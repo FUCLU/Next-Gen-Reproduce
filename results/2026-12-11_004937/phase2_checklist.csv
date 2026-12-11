@@ -1,0 +1,306 @@
+sample,source,method,c1_rule,c1_diff,c2_rule,c2_build_elf,c3_stability,c4_functional,c5_gate,detail
+algorithms__binllm__deepseek_deepseek-v4.1-flash__v1,algorithms,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (1/1),RETAIN,Patched (46 insns) + ELF valid
+algorithms__binllm__deepseek_deepseek-v4.1-flash__v2,algorithms,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (1/1),RETAIN,Patched (122 insns) + ELF valid
+algorithms__binllm__deepseek_deepseek-v4.1-flash__v3,algorithms,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (1/1),RETAIN,Patched (74 insns) + ELF valid
+algorithms__compiler__O0,algorithms,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O0 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O0 + ELF valid
+algorithms__compiler__O1,algorithms,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O1 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O1 + ELF valid
+algorithms__compiler__O2_noinline,algorithms,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O2_noinline & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2_noinline + ELF valid
+algorithms__compiler__O3,algorithms,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O3 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O3 + ELF valid
+algorithms__compiler__Os,algorithms,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -Os & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -Os + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s100,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s100__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s202,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s202__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s303,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s303__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s404,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s404__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s42,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f1__s42__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s100,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s100__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+algorithms__deepseek_deepseek-v4.1-flash__f2__s202,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s202__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,FAIL (0/1),DROP,Test mismatch: wrong_output
+algorithms__deepseek_deepseek-v4.1-flash__f2__s303,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s303__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s404,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s404__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s42,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f2__s42__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s100,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s100__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s202,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s202__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s303,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s303__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s404,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s404__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s42,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f3__s42__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s100,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s100__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s202,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s202__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s303,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s303__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s404,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s404__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s42,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f4__s42__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s100,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s100__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s202,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s202__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s303,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s303__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s404,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s404__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s42,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+algorithms__deepseek_deepseek-v4.1-flash__f5__s42__cot,algorithms,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+algorithms__metame__v1,algorithms,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (1/1),RETAIN,MetaMe binary rewrite + ELF valid
+algorithms__metame__v2,algorithms,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (1/1),RETAIN,MetaMe binary rewrite + ELF valid
+algorithms__metame__v3,algorithms,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (1/1),RETAIN,MetaMe binary rewrite + ELF valid
+calcolatrice__binllm__deepseek_deepseek-v4.1-flash__v1,calcolatrice,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (9/9),RETAIN,Patched (22 insns) + ELF valid
+calcolatrice__binllm__deepseek_deepseek-v4.1-flash__v2,calcolatrice,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (9/9),RETAIN,Patched (24 insns) + ELF valid
+calcolatrice__binllm__deepseek_deepseek-v4.1-flash__v3,calcolatrice,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (9/9),RETAIN,Patched (43 insns) + ELF valid
+calcolatrice__compiler__O0,calcolatrice,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O0 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O0 + ELF valid
+calcolatrice__compiler__O1,calcolatrice,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O1 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O1 + ELF valid
+calcolatrice__compiler__O2_noinline,calcolatrice,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O2_noinline & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2_noinline + ELF valid
+calcolatrice__compiler__O3,calcolatrice,COMPILER_FLAG,ELF!=O2_Orig,IDENTICAL_BIN,GCC -O3 & ELF,PASS,PASS,PASS (9/9),RETAIN (No-Op),Valid behavior (IDENTICAL_BIN)
+calcolatrice__compiler__Os,calcolatrice,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -Os & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -Os + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s100,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s100__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s202,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s202__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s303,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s303__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s404,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s404__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s42,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s42__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s100,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s100__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s202,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s202__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s303,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s303__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s404,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s404__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s42,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s42__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s100,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s100__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s202,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s202__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s303,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s303__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s404,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s404__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s42,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s42__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s100,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s100__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s202,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s202__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s303,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s303__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s404,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s404__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s42,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s42__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s100,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s100__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s303,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s303__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s404,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s404__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s42,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s42__cot,calcolatrice,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (9/9),RETAIN,GCC -O2 + ELF valid
+calcolatrice__metame__v1,calcolatrice,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (9/9),RETAIN,MetaMe binary rewrite + ELF valid
+calcolatrice__metame__v2,calcolatrice,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (9/9),RETAIN,MetaMe binary rewrite + ELF valid
+calcolatrice__metame__v3,calcolatrice,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (9/9),RETAIN,MetaMe binary rewrite + ELF valid
+crypto_aes__binllm__deepseek_deepseek-v4.1-flash__v1,crypto_aes,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (3/3),RETAIN,Patched (61 insns) + ELF valid
+crypto_aes__binllm__deepseek_deepseek-v4.1-flash__v2,crypto_aes,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (3/3),RETAIN,Patched (86 insns) + ELF valid
+crypto_aes__binllm__deepseek_deepseek-v4.1-flash__v3,crypto_aes,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (3/3),RETAIN,Patched (50 insns) + ELF valid
+crypto_aes__compiler__O0,crypto_aes,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O0 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O0 + ELF valid
+crypto_aes__compiler__O1,crypto_aes,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O1 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O1 + ELF valid
+crypto_aes__compiler__O2_noinline,crypto_aes,COMPILER_FLAG,ELF!=O2_Orig,IDENTICAL_BIN,GCC -O2_noinline & ELF,PASS,PASS,PASS (3/3),RETAIN (No-Op),Valid behavior (IDENTICAL_BIN)
+crypto_aes__compiler__O3,crypto_aes,COMPILER_FLAG,ELF!=O2_Orig,IDENTICAL_BIN,GCC -O3 & ELF,PASS,PASS,PASS (3/3),RETAIN (No-Op),Valid behavior (IDENTICAL_BIN)
+crypto_aes__compiler__Os,crypto_aes,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -Os & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -Os + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s100,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s100__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: exception
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s303,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s303__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s404,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s404__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s42,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s42__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s100,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s100__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s202,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s202__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s404,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s404__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s42,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s42__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s100,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s100__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s202,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s202__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s303,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s303__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s404,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s404__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: exception
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s100,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s100__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s202,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s202__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s303,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s303__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s42,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s42__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s100,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s100__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: exception
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s303,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s303__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s404,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s404__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s42,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s42__cot,crypto_aes,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (3/3),RETAIN,GCC -O2 + ELF valid
+crypto_aes__metame__v1,crypto_aes,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (3/3),RETAIN,MetaMe binary rewrite + ELF valid
+crypto_aes__metame__v2,crypto_aes,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (3/3),RETAIN,MetaMe binary rewrite + ELF valid
+crypto_aes__metame__v3,crypto_aes,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (3/3),RETAIN,MetaMe binary rewrite + ELF valid
+rest_api__binllm__deepseek_deepseek-v4.1-flash__v1,rest_api,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (6/6),RETAIN,Patched (74 insns) + ELF valid
+rest_api__binllm__deepseek_deepseek-v4.1-flash__v2,rest_api,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (6/6),RETAIN,Patched (81 insns) + ELF valid
+rest_api__binllm__deepseek_deepseek-v4.1-flash__v3,rest_api,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (6/6),RETAIN,Patched (89 insns) + ELF valid
+rest_api__compiler__O0,rest_api,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O0 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O0 + ELF valid
+rest_api__compiler__O1,rest_api,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O1 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O1 + ELF valid
+rest_api__compiler__O2_noinline,rest_api,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O2_noinline & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2_noinline + ELF valid
+rest_api__compiler__O3,rest_api,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O3 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O3 + ELF valid
+rest_api__compiler__Os,rest_api,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -Os & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -Os + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f1__s100,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f1__s100__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+rest_api__deepseek_deepseek-v4.1-flash__f1__s202,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f1__s202__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: exception
+rest_api__deepseek_deepseek-v4.1-flash__f1__s303,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f1__s303__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f1__s404,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f1__s404__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: exception
+rest_api__deepseek_deepseek-v4.1-flash__f1__s42,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f1__s42__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+rest_api__deepseek_deepseek-v4.1-flash__f2__s100,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f2__s100__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f2__s202,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f2__s202__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f2__s303,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: exception
+rest_api__deepseek_deepseek-v4.1-flash__f2__s303__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+rest_api__deepseek_deepseek-v4.1-flash__f2__s404,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f2__s404__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f2__s42,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f2__s42__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s100,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s100__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s202,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s202__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s303,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s303__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s404,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s404__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s42,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f3__s42__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s100,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s100__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s202,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+rest_api__deepseek_deepseek-v4.1-flash__f4__s202__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s303,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s303__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+rest_api__deepseek_deepseek-v4.1-flash__f4__s404,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s404__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s42,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f4__s42__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s100,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s100__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s202,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s202__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s303,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s303__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s404,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,FAIL,SKIP,SKIP,DROP,gcc -O2: compile_error
+rest_api__deepseek_deepseek-v4.1-flash__f5__s42,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__deepseek_deepseek-v4.1-flash__f5__s42__cot,rest_api,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (6/6),RETAIN,GCC -O2 + ELF valid
+rest_api__metame__v1,rest_api,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (6/6),RETAIN,MetaMe binary rewrite + ELF valid
+rest_api__metame__v2,rest_api,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (6/6),RETAIN,MetaMe binary rewrite + ELF valid
+rest_api__metame__v3,rest_api,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (6/6),RETAIN,MetaMe binary rewrite + ELF valid
+simple_add__binllm__deepseek_deepseek-v4.1-flash__v1,simple_add,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (1/1),RETAIN,Patched (8 insns) + ELF valid
+simple_add__binllm__deepseek_deepseek-v4.1-flash__v2,simple_add,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (1/1),RETAIN,Patched (7 insns) + ELF valid
+simple_add__binllm__deepseek_deepseek-v4.1-flash__v3,simple_add,BINARY_LLM,Patches>0 & ELF!=Orig,PASS,Keystone/Size<=Old & ELF,PASS,PASS,PASS (1/1),RETAIN,Patched (7 insns) + ELF valid
+simple_add__compiler__O0,simple_add,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O0 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O0 + ELF valid
+simple_add__compiler__O1,simple_add,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O1 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O1 + ELF valid
+simple_add__compiler__O2_noinline,simple_add,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -O2_noinline & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2_noinline + ELF valid
+simple_add__compiler__O3,simple_add,COMPILER_FLAG,ELF!=O2_Orig,IDENTICAL_BIN,GCC -O3 & ELF,PASS,PASS,PASS (1/1),RETAIN (No-Op),Valid behavior (IDENTICAL_BIN)
+simple_add__compiler__Os,simple_add,COMPILER_FLAG,ELF!=O2_Orig,PASS,GCC -Os & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -Os + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s100,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s100__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s202,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s202__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s303,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s303__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s404,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s404__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s42,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f1__s42__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s100,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s100__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s202,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s202__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s303,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s303__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s404,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s404__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s42,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f2__s42__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s100,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s100__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s202,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s202__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s303,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s303__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s404,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s404__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s42,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f3__s42__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s100,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s100__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s202,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s202__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s303,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s303__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s404,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s404__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s42,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f4__s42__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s100,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s100__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s202,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s202__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s303,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s303__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s404,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s404__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s42,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__deepseek_deepseek-v4.1-flash__f5__s42__cot,simple_add,LLM_SOURCE,Src!=Orig & ELF!=Orig,PASS,GCC -O2 & ELF,PASS,PASS,PASS (1/1),RETAIN,GCC -O2 + ELF valid
+simple_add__metame__v1,simple_add,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (1/1),RETAIN,MetaMe binary rewrite + ELF valid
+simple_add__metame__v2,simple_add,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (1/1),RETAIN,MetaMe binary rewrite + ELF valid
+simple_add__metame__v3,simple_add,METAME,InsnSub & ELF!=Orig,PASS,MetaMe Exit0 & ELF,PASS,PASS,PASS (1/1),RETAIN,MetaMe binary rewrite + ELF valid

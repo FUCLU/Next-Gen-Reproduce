@@ -1,0 +1,17 @@
+{
+  "flow": "binary_llm",
+  "current_stage": "4",
+  "current_status": "done",
+  "completed_stages": [
+    "1a",
+    "1b",
+    "1c",
+    "2",
+    "3",
+    "4"
+  ],
+  "note": "",
+  "updated_at": "2026-12-11T11:54:41",
+  "stage4_code_sha": "9d3083a0f85e195b",
+  "last_stage4_archive": "2026-12-11_115220"
+}

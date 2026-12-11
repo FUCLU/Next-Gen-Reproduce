@@ -1,0 +1,33 @@
+{
+  "archive": "2026-12-11_004937",
+  "created_at": "2026-12-11T00:55:11",
+  "input_sha": "23b16a8ab16252a8760549932f6aed5ab0cccecf4c7ef016aeabd0b16c4659ff",
+  "config_model": "deepseek/deepseek-v4.1-flash",
+  "config_engine": "commercial_api",
+  "config_prompt_profile": "codegenome",
+  "models": [
+    "MetaMe",
+    "deepseek/deepseek-v4.1-flash",
+    "deepseek_deepseek-v4.1-flash",
+    "gcc-O0",
+    "gcc-O1",
+    "gcc-O2_noinline",
+    "gcc-O3",
+    "gcc-Os"
+  ],
+  "methods": [
+    "BINARY_LLM",
+    "COMPILER_FLAG",
+    "LLM",
+    "METAME"
+  ],
+  "sources": [
+    "algorithms",
+    "calcolatrice",
+    "crypto_aes",
+    "rest_api",
+    "simple_add"
+  ],
+  "rows_total": 290,
+  "rows_non_orig": 285
+}

@@ -1,0 +1,319 @@
+file,binary,type,status,returncode,error_msg
+algorithms.c,algorithms__ORIGINAL,ORIGINAL,ok,0,
+calcolatrice.c,calcolatrice__ORIGINAL,ORIGINAL,ok,0,
+crypto_aes.c,crypto_aes__ORIGINAL,ORIGINAL,ok,0,
+rest_api.c,rest_api__ORIGINAL,ORIGINAL,ok,0,
+simple_add.c,simple_add__ORIGINAL,ORIGINAL,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s404__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s404__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s303__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s303__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s202__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s202__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s100__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s100__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s42__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s42__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s404__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s404__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s303__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s303__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s202__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s202__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s100__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s100__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s42__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s42__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s404__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s404__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s303__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s303__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s202__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s202__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s100__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s100__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s42__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s42__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s404__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s404__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s303__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s303__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s202__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s202__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s100__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s100__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s42__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s42__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s404__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s404__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s303__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s303__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s202__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s202__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s100__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s100__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s42__cot.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s42__cot,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s404.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s404,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s303.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s303,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s202.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s202,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s100.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s100,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f5__s42.c,simple_add__deepseek_deepseek-v4.1-flash__f5__s42,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s404.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s404,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s303.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s303,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s202.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s202,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s100.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s100,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f4__s42.c,simple_add__deepseek_deepseek-v4.1-flash__f4__s42,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s404.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s404,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s303.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s303,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s202.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s202,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s100.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s100,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f3__s42.c,simple_add__deepseek_deepseek-v4.1-flash__f3__s42,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s404.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s404,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s303.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s303,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s202.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s202,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s100.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s100,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f2__s42.c,simple_add__deepseek_deepseek-v4.1-flash__f2__s42,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s404.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s404,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s303.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s303,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s202.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s202,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s100.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s100,VARIANT,ok,0,
+simple_add__deepseek_deepseek-v4.1-flash__f1__s42.c,simple_add__deepseek_deepseek-v4.1-flash__f1__s42,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c: In function ‘main’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:3:50: error: ‘MHD_USE_INTERNAL_POLLING_THREAD’ undeclared (first use in this function)
+    3 |     struct MHD_Daemon *daemon = MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD,
+      |                                                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:3:50: note: each undeclared identifier is reported only once for each function it appears in
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:4:50: error: ‘PORT’ undeclared (first use in this function)
+    4 |                                                  PORT,
+      |                                                  ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:5:50: error: ‘NULL’ undeclared (first use in this function)
+    5 |                                                  NULL,
+      |                                                  ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:1:1: note: ‘NULL’ is defined in header ‘<stddef.h>’; did you forget to ‘#include <stddef.h>’?
+  +++ |+#include <stddef.h>
+    1 | int main(void) {
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:7:51: error: ‘request_handler’ undeclared (first use in this function)
+    7 |                                                  &request_handler,
+      |                                                   ^~~~~~~~~~~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:9:50: error: ‘MHD_OPTION_END’ undeclared (first use in this function)
+    9 |                                                  MHD_OPTION_END);
+      |                                                  ^~~~~~~~~~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:11:17: error: ‘stderr’ undeclared (first use in this function)
+   11 |         fprintf(stderr, ""Failed to start server\n"");
+      |                 ^~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_5/rest_api__deepseek_deepseek-v4.1-flash__f5__s404__cot.c:1:1: note: ‘stderr’ is defined in header ‘<stdio.h>’; did you forget to ‘#include <stdio.h>’?
+  +++ |+#include <stdio.h>
+    1 | int main(void) {"
+rest_api__deepseek_deepseek-v4.1-flash__f5__s303__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s303__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s202__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s202__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s100__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s100__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s42__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s42__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s404__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s404__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s303__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_4/rest_api__deepseek_deepseek-v4.1-flash__f4__s303__cot.c:3:37: error: unknown type name ‘MHD_AccessHandlerCallback’
+    3 |                                     MHD_AccessHandlerCallback apc,
+      |                                     ^~~~~~~~~~~~~~~~~~~~~~~~~"
+rest_api__deepseek_deepseek-v4.1-flash__f4__s202__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s202__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s100__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s100__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s42__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s42__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s404__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s404__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s404.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s404,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s100__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s100__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s303__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s303__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s202__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s202__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s100__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s100__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s42__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s42__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s404__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s404__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s303__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_2/rest_api__deepseek_deepseek-v4.1-flash__f2__s303__cot.c:1:1: error: expected identifier or ‘(’ before ‘...’ token
+    1 | ...
+      | ^~~"
+rest_api__deepseek_deepseek-v4.1-flash__f2__s202__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s202__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s100__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s100__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s42__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s42__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f1__s404__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s404__cot,VARIANT,exception,-1,"Command '['gcc', '-O2', '-std=c99', '-w', '/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_1/rest_api__deepseek_deepseek-v4.1-flash__f1__s404__cot.c', '-o', '/mnt/d/Project/Next-Gen/binaries/rest_api__deepseek_deepseek-v4.1-flash__f1__s404__cot', '-lmicrohttpd']' timed out after 60 seconds"
+rest_api__deepseek_deepseek-v4.1-flash__f1__s303__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s303__cot,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f1__s202__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s202__cot,VARIANT,exception,-1,"Command '['gcc', '-O2', '-std=c99', '-w', '/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_1/rest_api__deepseek_deepseek-v4.1-flash__f1__s202__cot.c', '-o', '/mnt/d/Project/Next-Gen/binaries/rest_api__deepseek_deepseek-v4.1-flash__f1__s202__cot', '-lmicrohttpd']' timed out after 60 seconds"
+rest_api__deepseek_deepseek-v4.1-flash__f1__s100__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s100__cot,VARIANT,compile_error,1,"/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+collect2: error: ld returned 1 exit status"
+rest_api__deepseek_deepseek-v4.1-flash__f1__s42__cot.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s42__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_1/rest_api__deepseek_deepseek-v4.1-flash__f1__s42__cot.c:1:50: error: expected ‘)’ before ‘&’ token
+    1 | MHD_start_daemon(MHD_USE_SELECT_INTERNALLY, PORT, &answer_to_connection, NULL, MHD_OPTION_END);
+      |                                                  ^~
+      |                                                  )"
+rest_api__deepseek_deepseek-v4.1-flash__f5__s404.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s404,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s303.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s303,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s202.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s202,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s100.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s100,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f5__s42.c,rest_api__deepseek_deepseek-v4.1-flash__f5__s42,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s404.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s404,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s303.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s303,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s202.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s202,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_4/rest_api__deepseek_deepseek-v4.1-flash__f4__s202.c:4:23: error: expected ‘)’ before ‘&’ token
+    4 |                  NULL,
+      |                       ^
+      |                       )
+    5 |                  &handle_request,
+      |                  ~"
+rest_api__deepseek_deepseek-v4.1-flash__f4__s100.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s100,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f4__s42.c,rest_api__deepseek_deepseek-v4.1-flash__f4__s42,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s404.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s404,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s303.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s303,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s202.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s202,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s100.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s100,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f3__s42.c,rest_api__deepseek_deepseek-v4.1-flash__f3__s42,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s303.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s303,VARIANT,exception,-1,"Command '['gcc', '-O2', '-std=c99', '-w', '/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/rest_api/focus_2/rest_api__deepseek_deepseek-v4.1-flash__f2__s303.c', '-o', '/mnt/d/Project/Next-Gen/binaries/rest_api__deepseek_deepseek-v4.1-flash__f2__s303', '-lmicrohttpd']' timed out after 60 seconds"
+rest_api__deepseek_deepseek-v4.1-flash__f2__s202.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s202,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s100.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s100,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f2__s42.c,rest_api__deepseek_deepseek-v4.1-flash__f2__s42,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f1__s404.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s404,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f1__s303.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s303,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f1__s202.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s202,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f1__s100.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s100,VARIANT,ok,0,
+rest_api__deepseek_deepseek-v4.1-flash__f1__s42.c,rest_api__deepseek_deepseek-v4.1-flash__f1__s42,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s404__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s404__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s303__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s303__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s100__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s100__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s42__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s42__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_4/crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404__cot.c:1:1: error: expected identifier or ‘(’ before ‘...’ token
+    1 | ...
+      | ^~~"
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s303__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s303__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s202__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s202__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s100__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s100__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s42__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s42__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s404__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s404__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s303__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s303__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s202__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s202__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s100__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s100__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s404__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s404__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_2/crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303__cot.c:1:1: error: unknown type name ‘Now’
+    1 | Now the c_code.
+      | ^~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_2/crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303__cot.c:1:9: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘c_code’
+    1 | Now the c_code.
+      |         ^~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_2/crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303__cot.c:5:4: error: missing terminating ' character
+    5 | Let's write the full code.
+      |    ^~~~~~~~~~~~~~~~~~~~~~~"
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s202__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s202__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s100__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s100__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s42__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s42__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s404__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s404__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s303__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s303__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202__cot,VARIANT,compile_error,1,"/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+collect2: error: ld returned 1 exit status"
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s100__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s100__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s42__cot.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s42__cot,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s404.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s404,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s303.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s303,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202,VARIANT,exception,-1,"Command '['gcc', '-O2', '-std=c99', '-w', '/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_5/crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202.c', '-o', '/mnt/d/Project/Next-Gen/binaries/crypto_aes__deepseek_deepseek-v4.1-flash__f5__s202', '-lssl', '-lcrypto']' timed out after 60 seconds"
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s100.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s100,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f5__s42.c,crypto_aes__deepseek_deepseek-v4.1-flash__f5__s42,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_4/crypto_aes__deepseek_deepseek-v4.1-flash__f4__s404.c:1:1: error: expected identifier or ‘(’ before ‘switch’
+    1 | switch (s[0]) {
+      | ^~~~~~"
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s303.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s303,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s202.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s202,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s100.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s100,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f4__s42.c,crypto_aes__deepseek_deepseek-v4.1-flash__f4__s42,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s404.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s404,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s303.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s303,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s202.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s202,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s100.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s100,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42.c,crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42,VARIANT,exception,-1,"Command '['gcc', '-O2', '-std=c99', '-w', '/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_3/crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42.c', '-o', '/mnt/d/Project/Next-Gen/binaries/crypto_aes__deepseek_deepseek-v4.1-flash__f3__s42', '-lssl', '-lcrypto']' timed out after 60 seconds"
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s404.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s404,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s303,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s202.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s202,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s100.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s100,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f2__s42.c,crypto_aes__deepseek_deepseek-v4.1-flash__f2__s42,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s404.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s404,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s303.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s303,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202,VARIANT,exception,-1,"Command '['gcc', '-O2', '-std=c99', '-w', '/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/crypto_aes/focus_1/crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202.c', '-o', '/mnt/d/Project/Next-Gen/binaries/crypto_aes__deepseek_deepseek-v4.1-flash__f1__s202', '-lssl', '-lcrypto']' timed out after 60 seconds"
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s100.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s100,VARIANT,ok,0,
+crypto_aes__deepseek_deepseek-v4.1-flash__f1__s42.c,crypto_aes__deepseek_deepseek-v4.1-flash__f1__s42,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s404__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s404__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s303__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s303__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/calcolatrice/focus_5/calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202__cot.c: In function ‘main’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/calcolatrice/focus_5/calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202__cot.c:72:39: error: called object is not a function or function pointer
+   72 |         printf(""Risultato: %.2lf\n"", (*op)(*num, *(num + 1)));
+      |                                      ~^~~~"
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s100__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s100__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s42__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s42__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s404__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s404__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s303__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s303__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s202__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s202__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s100__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s100__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s42__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s42__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s404__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s404__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s303__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s303__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s202__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s202__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s100__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s100__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s42__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s42__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s404__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s404__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s303__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s303__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s202__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s202__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s42__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s42__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s404__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s404__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s303__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s303__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s202__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s202__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s100__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s100__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s42__cot.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s42__cot,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s404.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s404,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s303.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s303,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s42.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s42,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s202,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s100.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s100,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f5__s42.c,calcolatrice__deepseek_deepseek-v4.1-flash__f5__s42,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s404.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s404,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s303.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s303,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s202.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s202,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s100.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s100,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f4__s42.c,calcolatrice__deepseek_deepseek-v4.1-flash__f4__s42,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s404.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s404,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s303.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s303,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s202.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s202,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s100.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s100,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f3__s42.c,calcolatrice__deepseek_deepseek-v4.1-flash__f3__s42,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s404.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s404,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s303.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s303,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s202.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s202,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s100.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s100,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f2__s42.c,calcolatrice__deepseek_deepseek-v4.1-flash__f2__s42,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s404.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s404,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s303.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s303,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s202.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s202,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s100.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s100,VARIANT,ok,0,
+calcolatrice__deepseek_deepseek-v4.1-flash__f1__s42.c,calcolatrice__deepseek_deepseek-v4.1-flash__f1__s42,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s404__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s404__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s303__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s303__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s202__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s202__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s100__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s100__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s42__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s42__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/algorithms/focus_5/algorithms__deepseek_deepseek-v4.1-flash__f5__s42__cot.c:1:1: error: expected identifier or ‘(’ before ‘.’ token
+    1 | . So we should include those tags. The think block should contain the plan. We can write concise.
+      | ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/algorithms/focus_5/algorithms__deepseek_deepseek-v4.1-flash__f5__s42__cot.c:3:4: error: missing terminating ' character
+    3 | Let's craft final response.
+      |    ^~~~~~~~~~~~~~~~~~~~~~~~"
+algorithms__deepseek_deepseek-v4.1-flash__f4__s404__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s404__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s303__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s303__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s202__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s202__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s100__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s100__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s42__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s42__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s404__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s404__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s303__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s303__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s202__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s202__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s100__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s100__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s42__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s42__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s404__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s404__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s303__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s303__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s202__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s202__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s100__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/deepseek_deepseek-v4.1-flash/algorithms/focus_2/algorithms__deepseek_deepseek-v4.1-flash__f2__s100__cot.c:1:1: error: expected identifier or ‘(’ before ‘...’ token
+    1 | ...
+      | ^~~"
+algorithms__deepseek_deepseek-v4.1-flash__f2__s42__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s42__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s404__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s404__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s303__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s303__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s202__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s202__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s100__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s100__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s42__cot.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s42__cot,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s404.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s404,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s303.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s303,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s202.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s202,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s100.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s100,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f5__s42.c,algorithms__deepseek_deepseek-v4.1-flash__f5__s42,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s404.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s404,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s303.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s303,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s202.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s202,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s100.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s100,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f4__s42.c,algorithms__deepseek_deepseek-v4.1-flash__f4__s42,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s404.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s404,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s303.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s303,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s202.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s202,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f3__s100.c,algorithms__deepseek_deepseek-v4.1-flash__f3__s100,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s404.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s404,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s303.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s303,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s202.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s202,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s100.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s100,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f2__s42.c,algorithms__deepseek_deepseek-v4.1-flash__f2__s42,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s404.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s404,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s303.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s303,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s202.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s202,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s100.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s100,VARIANT,ok,0,
+algorithms__deepseek_deepseek-v4.1-flash__f1__s42.c,algorithms__deepseek_deepseek-v4.1-flash__f1__s42,VARIANT,ok,0,

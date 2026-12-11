@@ -1,0 +1,1142 @@
+file,binary,type,status,returncode,error_msg
+algorithms.c,algorithms__ORIGINAL,ORIGINAL,ok,0,
+calcolatrice.c,calcolatrice__ORIGINAL,ORIGINAL,ok,0,
+crypto_aes.c,crypto_aes__ORIGINAL,ORIGINAL,ok,0,
+rest_api.c,rest_api__ORIGINAL,ORIGINAL,ok,0,
+simple_add.c,simple_add__ORIGINAL,ORIGINAL,ok,0,
+calcolatrice__qwen2.5-coder-7b__f1__s100__cot.c,calcolatrice__qwen2.5-coder-7b__f1__s100__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f1__s42__cot.c,calcolatrice__qwen2.5-coder-7b__f1__s42__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f1__s202.c,calcolatrice__qwen2.5-coder-7b__f1__s202,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f1__s303__cot.c,calcolatrice__qwen2.5-coder-7b__f1__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f1__s42.c,calcolatrice__qwen2.5-coder-7b__f1__s42,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f1__s202__cot.c,calcolatrice__qwen2.5-coder-7b__f1__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f1__s303.c,calcolatrice__qwen2.5-coder-7b__f1__s303,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f1__s404.c,calcolatrice__qwen2.5-coder-7b__f1__s404,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f1__s404__cot.c,calcolatrice__qwen2.5-coder-7b__f1__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_1/calcolatrice__qwen2.5-coder-7b__f1__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f1__s100.c,calcolatrice__qwen2.5-coder-7b__f1__s100,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f4__s303.c,calcolatrice__qwen2.5-coder-7b__f4__s303,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f4__s303__cot.c,calcolatrice__qwen2.5-coder-7b__f4__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f4__s202__cot.c,calcolatrice__qwen2.5-coder-7b__f4__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 5. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 5. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 5. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f4__s42__cot.c,calcolatrice__qwen2.5-coder-7b__f4__s42__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f4__s100.c,calcolatrice__qwen2.5-coder-7b__f4__s100,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f4__s404__cot.c,calcolatrice__qwen2.5-coder-7b__f4__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_4/calcolatrice__qwen2.5-coder-7b__f4__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f4__s202.c,calcolatrice__qwen2.5-coder-7b__f4__s202,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f4__s42.c,calcolatrice__qwen2.5-coder-7b__f4__s42,VARIANT,compile_error,1,"/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+collect2: error: ld returned 1 exit status"
+calcolatrice__qwen2.5-coder-7b__f4__s100__cot.c,calcolatrice__qwen2.5-coder-7b__f4__s100__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f4__s404.c,calcolatrice__qwen2.5-coder-7b__f4__s404,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f5__s303__cot.c,calcolatrice__qwen2.5-coder-7b__f5__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f5__s100.c,calcolatrice__qwen2.5-coder-7b__f5__s100,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f5__s202__cot.c,calcolatrice__qwen2.5-coder-7b__f5__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f5__s404.c,calcolatrice__qwen2.5-coder-7b__f5__s404,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f5__s303.c,calcolatrice__qwen2.5-coder-7b__f5__s303,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f5__s42__cot.c,calcolatrice__qwen2.5-coder-7b__f5__s42__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f5__s100__cot.c,calcolatrice__qwen2.5-coder-7b__f5__s100__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f5__s404__cot.c,calcolatrice__qwen2.5-coder-7b__f5__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_5/calcolatrice__qwen2.5-coder-7b__f5__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f5__s42.c,calcolatrice__qwen2.5-coder-7b__f5__s42,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f5__s202.c,calcolatrice__qwen2.5-coder-7b__f5__s202,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f3__s303.c,calcolatrice__qwen2.5-coder-7b__f3__s303,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f3__s404.c,calcolatrice__qwen2.5-coder-7b__f3__s404,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f3__s202__cot.c,calcolatrice__qwen2.5-coder-7b__f3__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f3__s42.c,calcolatrice__qwen2.5-coder-7b__f3__s42,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f3__s100__cot.c,calcolatrice__qwen2.5-coder-7b__f3__s100__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f3__s303__cot.c,calcolatrice__qwen2.5-coder-7b__f3__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f3__s404__cot.c,calcolatrice__qwen2.5-coder-7b__f3__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_3/calcolatrice__qwen2.5-coder-7b__f3__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f3__s202.c,calcolatrice__qwen2.5-coder-7b__f3__s202,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f3__s42__cot.c,calcolatrice__qwen2.5-coder-7b__f3__s42__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f3__s100.c,calcolatrice__qwen2.5-coder-7b__f3__s100,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f2__s303.c,calcolatrice__qwen2.5-coder-7b__f2__s303,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f2__s303__cot.c,calcolatrice__qwen2.5-coder-7b__f2__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f2__s404.c,calcolatrice__qwen2.5-coder-7b__f2__s404,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f2__s42.c,calcolatrice__qwen2.5-coder-7b__f2__s42,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f2__s100__cot.c,calcolatrice__qwen2.5-coder-7b__f2__s100__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f2__s100.c,calcolatrice__qwen2.5-coder-7b__f2__s100,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f2__s202__cot.c,calcolatrice__qwen2.5-coder-7b__f2__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f2__s404__cot.c,calcolatrice__qwen2.5-coder-7b__f2__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/calcolatrice/focus_2/calcolatrice__qwen2.5-coder-7b__f2__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+calcolatrice__qwen2.5-coder-7b__f2__s42__cot.c,calcolatrice__qwen2.5-coder-7b__f2__s42__cot,VARIANT,ok,0,
+calcolatrice__qwen2.5-coder-7b__f2__s202.c,calcolatrice__qwen2.5-coder-7b__f2__s202,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s100__cot.c,simple_add__qwen2.5-coder-7b__f1__s100__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s303.c,simple_add__qwen2.5-coder-7b__f1__s303,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s100.c,simple_add__qwen2.5-coder-7b__f1__s100,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s42__cot.c,simple_add__qwen2.5-coder-7b__f1__s42__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s202__cot.c,simple_add__qwen2.5-coder-7b__f1__s202__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s303__cot.c,simple_add__qwen2.5-coder-7b__f1__s303__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s202.c,simple_add__qwen2.5-coder-7b__f1__s202,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s404.c,simple_add__qwen2.5-coder-7b__f1__s404,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s404__cot.c,simple_add__qwen2.5-coder-7b__f1__s404__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f1__s42.c,simple_add__qwen2.5-coder-7b__f1__s42,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s202.c,simple_add__qwen2.5-coder-7b__f4__s202,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s202.c:1:1: error: unknown type name ‘Here’
+    1 | Here is the transformed C code that meets the requirements:
+      | ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s202.c:1:9: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘the’
+    1 | Here is the transformed C code that meets the requirements:
+      |         ^~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s202.c:1:9: error: unknown type name ‘the’
+In file included from /usr/include/stdio.h:44,
+                 from /mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s202.c:4:
+/usr/include/x86_64-linux-gnu/bits/types/struct_FILE.h:95:3: error: unknown type name ‘size_t’
+   95 |   size_t __pad5;
+      |   ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/types/struct_FILE.h:98:67: error: ‘size_t’ undeclared here (not in a function)
+   98 |   char _unused2[15 * sizeof (int) - 4 * sizeof (void *) - sizeof (size_t)];
+      |                                                                   ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/types/struct_FILE.h:1:1: note: ‘size_t’ is defined in header ‘<stddef.h>’; did you forget to ‘#include <stddef.h>’?
+  +++ |+#include <stddef.h>
+    1 | /* Copyright (C) 1991-2024 Free Software Foundation, Inc.
+/usr/include/stdio.h:340:34: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  340 |                     int __modes, size_t __n) __THROW __nonnull ((1));
+      |                                  ^~~~~~
+/usr/include/stdio.h:385:44: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  385 | extern int snprintf (char *__restrict __s, size_t __maxlen,
+      |                                            ^~~~~~
+/usr/include/stdio.h:389:45: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  389 | extern int vsnprintf (char *__restrict __s, size_t __maxlen,
+      |                                             ^~~~~~
+/usr/include/stdio.h:738:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘fread’
+  738 | extern size_t fread (void *__restrict __ptr, size_t __size,
+      |               ^~~~~
+/usr/include/stdio.h:745:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘fwrite’
+  745 | extern size_t fwrite (const void *__restrict __ptr, size_t __size,
+      |               ^~~~~~
+In file included from /usr/include/stdio.h:964:
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:26:61: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   26 | extern int __sprintf_chk (char *__restrict __s, int __flag, size_t __slen,
+      |                                                             ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:29:62: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   29 | extern int __vsprintf_chk (char *__restrict __s, int __flag, size_t __slen,
+      |                                                              ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:36:50: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   36 | extern int __snprintf_chk (char *__restrict __s, size_t __n, int __flag,
+      |                                                  ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:37:28: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   37 |                            size_t __slen, const char *__restrict __format,
+      |                            ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:40:51: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   40 | extern int __vsnprintf_chk (char *__restrict __s, size_t __n, int __flag,
+      |                                                   ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:41:29: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   41 |                             size_t __slen, const char *__restrict __format,
+      |                             ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:93:39: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   93 | extern char *__gets_chk (char *__str, size_t) __wur;
+      |                                       ^~~~~~
+In file included from /usr/include/features.h:502,
+                 from /usr/include/x86_64-linux-gnu/bits/libc-header-start.h:33,
+                 from /usr/include/stdio.h:28:
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:100:14: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  100 | extern char *__REDIRECT (__fgets_chk_warn,
+      |              ^~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:106:49: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  106 | extern char *__fgets_chk (char *__restrict __s, size_t __size, int __n,
+      |                                                 ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:110:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘__fread_alias’
+  110 | extern size_t __REDIRECT (__fread_alias,
+      |               ^~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:114:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘__fread_chk_warn’
+  114 | extern size_t __REDIRECT (__fread_chk_warn,
+      |               ^~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:122:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘__fread_chk’
+  122 | extern size_t __fread_chk (void *__restrict __ptr, size_t __ptrlen,
+      |               ^~~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:51:1: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   51 | __NTH (snprintf (char *__restrict __s, size_t __n,
+      | ^~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:65:1: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   65 | __NTH (vsnprintf (char *__restrict __s, size_t __n,
+      | ^~~~~
+In file included from /usr/include/stdio.h:980:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h: In function ‘fgets’:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:198:9: error: expected ‘;’ before ‘sz’
+  198 |   size_t sz = __glibc_objsize (__s);
+      |         ^~~
+      |         ;
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:199:7: error: ‘sz’ undeclared (first use in this function)
+  199 |   if (__glibc_safe_or_unknown_len (__n, sizeof (char), sz))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:199:7: note: each undeclared identifier is reported only once for each function it appears in
+/usr/include/x86_64-linux-gnu/bits/stdio2.h: At top level:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:207:1: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘fread’
+  207 | fread (void *__restrict __ptr, size_t __size, size_t __n,
+      | ^~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s202.c:24:1: error: unknown type name ‘This’
+   24 | This code uses a switch statement inside an inline function to perform the addition, which is different from the original if-else structure. The variable names, loop types, and overall structure have been changed to meet the requirements while keeping the same output and behavior.
+      | ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s202.c:24:11: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘uses’
+   24 | This code uses a switch statement inside an inline function to perform the addition, which is different from the original if-else structure. The variable names, loop types, and overall structure have been changed to meet the requirements while keeping the same output and behavior.
+      |           ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s202.c:24:11: error: unknown type name ‘uses’"
+simple_add__qwen2.5-coder-7b__f4__s100.c,simple_add__qwen2.5-coder-7b__f4__s100,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s42.c,simple_add__qwen2.5-coder-7b__f4__s42,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s303.c,simple_add__qwen2.5-coder-7b__f4__s303,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s202__cot.c,simple_add__qwen2.5-coder-7b__f4__s202__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s404__cot.c,simple_add__qwen2.5-coder-7b__f4__s404__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s303__cot.c,simple_add__qwen2.5-coder-7b__f4__s303__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s42__cot.c,simple_add__qwen2.5-coder-7b__f4__s42__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s100__cot.c,simple_add__qwen2.5-coder-7b__f4__s100__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f4__s404.c,simple_add__qwen2.5-coder-7b__f4__s404,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s404.c:1:1: error: unknown type name ‘Here’
+    1 | Here is the transformed code that meets all the requirements:
+      | ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s404.c:1:9: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘the’
+    1 | Here is the transformed code that meets all the requirements:
+      |         ^~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s404.c:1:9: error: unknown type name ‘the’
+In file included from /usr/include/stdio.h:44,
+                 from /mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_4/simple_add__qwen2.5-coder-7b__f4__s404.c:4:
+/usr/include/x86_64-linux-gnu/bits/types/struct_FILE.h:95:3: error: unknown type name ‘size_t’
+   95 |   size_t __pad5;
+      |   ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/types/struct_FILE.h:98:67: error: ‘size_t’ undeclared here (not in a function)
+   98 |   char _unused2[15 * sizeof (int) - 4 * sizeof (void *) - sizeof (size_t)];
+      |                                                                   ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/types/struct_FILE.h:1:1: note: ‘size_t’ is defined in header ‘<stddef.h>’; did you forget to ‘#include <stddef.h>’?
+  +++ |+#include <stddef.h>
+    1 | /* Copyright (C) 1991-2024 Free Software Foundation, Inc.
+/usr/include/stdio.h:340:34: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  340 |                     int __modes, size_t __n) __THROW __nonnull ((1));
+      |                                  ^~~~~~
+/usr/include/stdio.h:385:44: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  385 | extern int snprintf (char *__restrict __s, size_t __maxlen,
+      |                                            ^~~~~~
+/usr/include/stdio.h:389:45: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  389 | extern int vsnprintf (char *__restrict __s, size_t __maxlen,
+      |                                             ^~~~~~
+/usr/include/stdio.h:738:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘fread’
+  738 | extern size_t fread (void *__restrict __ptr, size_t __size,
+      |               ^~~~~
+/usr/include/stdio.h:745:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘fwrite’
+  745 | extern size_t fwrite (const void *__restrict __ptr, size_t __size,
+      |               ^~~~~~
+In file included from /usr/include/stdio.h:964:
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:26:61: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   26 | extern int __sprintf_chk (char *__restrict __s, int __flag, size_t __slen,
+      |                                                             ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:29:62: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   29 | extern int __vsprintf_chk (char *__restrict __s, int __flag, size_t __slen,
+      |                                                              ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:36:50: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   36 | extern int __snprintf_chk (char *__restrict __s, size_t __n, int __flag,
+      |                                                  ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:37:28: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   37 |                            size_t __slen, const char *__restrict __format,
+      |                            ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:40:51: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   40 | extern int __vsnprintf_chk (char *__restrict __s, size_t __n, int __flag,
+      |                                                   ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:41:29: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   41 |                             size_t __slen, const char *__restrict __format,
+      |                             ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:93:39: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   93 | extern char *__gets_chk (char *__str, size_t) __wur;
+      |                                       ^~~~~~
+In file included from /usr/include/features.h:502,
+                 from /usr/include/x86_64-linux-gnu/bits/libc-header-start.h:33,
+                 from /usr/include/stdio.h:28:
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:100:14: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  100 | extern char *__REDIRECT (__fgets_chk_warn,
+      |              ^~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:106:49: error: expected declaration specifiers or ‘...’ before ‘size_t’
+  106 | extern char *__fgets_chk (char *__restrict __s, size_t __size, int __n,
+      |                                                 ^~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:110:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘__fread_alias’
+  110 | extern size_t __REDIRECT (__fread_alias,
+      |               ^~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:114:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘__fread_chk_warn’
+  114 | extern size_t __REDIRECT (__fread_chk_warn,
+      |               ^~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:122:15: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘__fread_chk’
+  122 | extern size_t __fread_chk (void *__restrict __ptr, size_t __ptrlen,
+      |               ^~~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:51:1: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   51 | __NTH (snprintf (char *__restrict __s, size_t __n,
+      | ^~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:65:1: error: expected declaration specifiers or ‘...’ before ‘size_t’
+   65 | __NTH (vsnprintf (char *__restrict __s, size_t __n,
+      | ^~~~~
+In file included from /usr/include/stdio.h:980:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h: In function ‘fgets’:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:198:9: error: expected ‘;’ before ‘sz’
+  198 |   size_t sz = __glibc_objsize (__s);
+      |         ^~~
+      |         ;
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:199:7: error: ‘sz’ undeclared (first use in this function)
+  199 |   if (__glibc_safe_or_unknown_len (__n, sizeof (char), sz))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:199:7: note: each undeclared identifier is reported only once for each function it appears in
+/usr/include/x86_64-linux-gnu/bits/stdio2.h: At top level:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:207:1: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘fread’
+  207 | fread (void *__restrict __ptr, size_t __size, size_t __n,
+      | ^~~~~"
+simple_add__qwen2.5-coder-7b__f5__s303__cot.c,simple_add__qwen2.5-coder-7b__f5__s303__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s404.c,simple_add__qwen2.5-coder-7b__f5__s404,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s42.c,simple_add__qwen2.5-coder-7b__f5__s42,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s202.c,simple_add__qwen2.5-coder-7b__f5__s202,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s303.c,simple_add__qwen2.5-coder-7b__f5__s303,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s42__cot.c,simple_add__qwen2.5-coder-7b__f5__s42__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s100__cot.c,simple_add__qwen2.5-coder-7b__f5__s100__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s202__cot.c,simple_add__qwen2.5-coder-7b__f5__s202__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s100.c,simple_add__qwen2.5-coder-7b__f5__s100,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f5__s404__cot.c,simple_add__qwen2.5-coder-7b__f5__s404__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s202__cot.c,simple_add__qwen2.5-coder-7b__f3__s202__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s404__cot.c,simple_add__qwen2.5-coder-7b__f3__s404__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s303__cot.c,simple_add__qwen2.5-coder-7b__f3__s303__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s202.c,simple_add__qwen2.5-coder-7b__f3__s202,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s100.c,simple_add__qwen2.5-coder-7b__f3__s100,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s42__cot.c,simple_add__qwen2.5-coder-7b__f3__s42__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s100__cot.c,simple_add__qwen2.5-coder-7b__f3__s100__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s404.c,simple_add__qwen2.5-coder-7b__f3__s404,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s303.c,simple_add__qwen2.5-coder-7b__f3__s303,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f3__s42.c,simple_add__qwen2.5-coder-7b__f3__s42,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s42.c,simple_add__qwen2.5-coder-7b__f2__s42,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:1:5: error: missing terminating ' character
+    1 | Here's a transformed version of the C code that meets your requirements:
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:1:5: error: expected ‘;’ before ‘typedef’
+    1 | Here's a transformed version of the C code that meets your requirements:
+      |     ^
+      |     ;
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:21:1: error: unknown type name ‘Explanation’
+   21 | Explanation of changes:
+      | ^~~~~~~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:21:16: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘changes’
+   21 | Explanation of changes:
+      |                ^~~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:22:8: error: stray ‘`’ in program
+   22 | 1. The `add` function now takes an array and its size as arguments.
+      |        ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:22:12: error: stray ‘`’ in program
+   22 | 1. The `add` function now takes an array and its size as arguments.
+      |            ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:23:39: error: stray ‘`’ in program
+   23 | 2. The function uses a backward loop (`for (int i = size - 1; i >= 0; i--)`) instead of a forward loop.
+      |                                       ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:23:65: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘>=’ token
+   23 | 2. The function uses a backward loop (`for (int i = size - 1; i >= 0; i--)`) instead of a forward loop.
+      |                                                                 ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:23:72: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘--’ token
+   23 | 2. The function uses a backward loop (`for (int i = size - 1; i >= 0; i--)`) instead of a forward loop.
+      |                                                                        ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:23:75: error: stray ‘`’ in program
+   23 | 2. The function uses a backward loop (`for (int i = size - 1; i >= 0; i--)`) instead of a forward loop.
+      |                                                                           ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:24:18: error: stray ‘`’ in program
+   24 | 3. The variables `x` and `y` are replaced with an array `values` to hold the numbers.
+      |                  ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:24:20: error: stray ‘`’ in program
+   24 | 3. The variables `x` and `y` are replaced with an array `values` to hold the numbers.
+      |                    ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:24:26: error: stray ‘`’ in program
+   24 | 3. The variables `x` and `y` are replaced with an array `values` to hold the numbers.
+      |                          ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:24:28: error: stray ‘`’ in program
+   24 | 3. The variables `x` and `y` are replaced with an array `values` to hold the numbers.
+      |                            ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:24:57: error: stray ‘`’ in program
+   24 | 3. The variables `x` and `y` are replaced with an array `values` to hold the numbers.
+      |                                                         ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:24:64: error: stray ‘`’ in program
+   24 | 3. The variables `x` and `y` are replaced with an array `values` to hold the numbers.
+      |                                                                ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:26:8: error: stray ‘`’ in program
+   26 | 5. The `main` function initializes the array `values` with the numbers 5 and 7.
+      |        ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:26:13: error: stray ‘`’ in program
+   26 | 5. The `main` function initializes the array `values` with the numbers 5 and 7.
+      |             ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:26:46: error: stray ‘`’ in program
+   26 | 5. The `main` function initializes the array `values` with the numbers 5 and 7.
+      |                                              ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/simple_add/focus_2/simple_add__qwen2.5-coder-7b__f2__s42.c:26:53: error: stray ‘`’ in program
+   26 | 5. The `main` function initializes the array `values` with the numbers 5 and 7.
+      |                                                     ^"
+simple_add__qwen2.5-coder-7b__f2__s42__cot.c,simple_add__qwen2.5-coder-7b__f2__s42__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s100.c,simple_add__qwen2.5-coder-7b__f2__s100,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s404__cot.c,simple_add__qwen2.5-coder-7b__f2__s404__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s303.c,simple_add__qwen2.5-coder-7b__f2__s303,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s202.c,simple_add__qwen2.5-coder-7b__f2__s202,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s100__cot.c,simple_add__qwen2.5-coder-7b__f2__s100__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s303__cot.c,simple_add__qwen2.5-coder-7b__f2__s303__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s202__cot.c,simple_add__qwen2.5-coder-7b__f2__s202__cot,VARIANT,ok,0,
+simple_add__qwen2.5-coder-7b__f2__s404.c,simple_add__qwen2.5-coder-7b__f2__s404,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f1__s100__cot.c,algorithms__qwen2.5-coder-7b__f1__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s100__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s100__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s100__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f1__s100.c,algorithms__qwen2.5-coder-7b__f1__s100,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f1__s42__cot.c,algorithms__qwen2.5-coder-7b__f1__s42__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f1__s404.c,algorithms__qwen2.5-coder-7b__f1__s404,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f1__s202__cot.c,algorithms__qwen2.5-coder-7b__f1__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f1__s303.c,algorithms__qwen2.5-coder-7b__f1__s303,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f1__s202.c,algorithms__qwen2.5-coder-7b__f1__s202,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f1__s42.c,algorithms__qwen2.5-coder-7b__f1__s42,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f1__s404__cot.c,algorithms__qwen2.5-coder-7b__f1__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f1__s303__cot.c,algorithms__qwen2.5-coder-7b__f1__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_1/algorithms__qwen2.5-coder-7b__f1__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f4__s404__cot.c,algorithms__qwen2.5-coder-7b__f4__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f4__s202__cot.c,algorithms__qwen2.5-coder-7b__f4__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f4__s202.c,algorithms__qwen2.5-coder-7b__f4__s202,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f4__s100.c,algorithms__qwen2.5-coder-7b__f4__s100,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f4__s303__cot.c,algorithms__qwen2.5-coder-7b__f4__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_4/algorithms__qwen2.5-coder-7b__f4__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f4__s404.c,algorithms__qwen2.5-coder-7b__f4__s404,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f4__s42__cot.c,algorithms__qwen2.5-coder-7b__f4__s42__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f4__s303.c,algorithms__qwen2.5-coder-7b__f4__s303,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f4__s100__cot.c,algorithms__qwen2.5-coder-7b__f4__s100__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f4__s42.c,algorithms__qwen2.5-coder-7b__f4__s42,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s100__cot.c,algorithms__qwen2.5-coder-7b__f5__s100__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s202__cot.c,algorithms__qwen2.5-coder-7b__f5__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f5__s100.c,algorithms__qwen2.5-coder-7b__f5__s100,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s42__cot.c,algorithms__qwen2.5-coder-7b__f5__s42__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s42.c,algorithms__qwen2.5-coder-7b__f5__s42,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s202.c,algorithms__qwen2.5-coder-7b__f5__s202,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s404__cot.c,algorithms__qwen2.5-coder-7b__f5__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f5__s404.c,algorithms__qwen2.5-coder-7b__f5__s404,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s303.c,algorithms__qwen2.5-coder-7b__f5__s303,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f5__s303__cot.c,algorithms__qwen2.5-coder-7b__f5__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_5/algorithms__qwen2.5-coder-7b__f5__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f3__s303__cot.c,algorithms__qwen2.5-coder-7b__f3__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f3__s404__cot.c,algorithms__qwen2.5-coder-7b__f3__s404__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f3__s42__cot.c,algorithms__qwen2.5-coder-7b__f3__s42__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f3__s202.c,algorithms__qwen2.5-coder-7b__f3__s202,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f3__s303.c,algorithms__qwen2.5-coder-7b__f3__s303,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f3__s100__cot.c,algorithms__qwen2.5-coder-7b__f3__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s100__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Refactored C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s100__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Refactored C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s100__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Refactored C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f3__s404.c,algorithms__qwen2.5-coder-7b__f3__s404,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f3__s100.c,algorithms__qwen2.5-coder-7b__f3__s100,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f3__s42.c,algorithms__qwen2.5-coder-7b__f3__s42,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f3__s202__cot.c,algorithms__qwen2.5-coder-7b__f3__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_3/algorithms__qwen2.5-coder-7b__f3__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f2__s303__cot.c,algorithms__qwen2.5-coder-7b__f2__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f2__s303.c,algorithms__qwen2.5-coder-7b__f2__s303,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f2__s404.c,algorithms__qwen2.5-coder-7b__f2__s404,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f2__s42.c,algorithms__qwen2.5-coder-7b__f2__s42,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f2__s100.c,algorithms__qwen2.5-coder-7b__f2__s100,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f2__s202__cot.c,algorithms__qwen2.5-coder-7b__f2__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f2__s404__cot.c,algorithms__qwen2.5-coder-7b__f2__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/algorithms/focus_2/algorithms__qwen2.5-coder-7b__f2__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+algorithms__qwen2.5-coder-7b__f2__s100__cot.c,algorithms__qwen2.5-coder-7b__f2__s100__cot,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f2__s202.c,algorithms__qwen2.5-coder-7b__f2__s202,VARIANT,ok,0,
+algorithms__qwen2.5-coder-7b__f2__s42__cot.c,algorithms__qwen2.5-coder-7b__f2__s42__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f1__s202__cot.c,rest_api__qwen2.5-coder-7b__f1__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f1__s100__cot.c,rest_api__qwen2.5-coder-7b__f1__s100__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f1__s303.c,rest_api__qwen2.5-coder-7b__f1__s303,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f1__s100.c,rest_api__qwen2.5-coder-7b__f1__s100,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f1__s42__cot.c,rest_api__qwen2.5-coder-7b__f1__s42__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f1__s404__cot.c,rest_api__qwen2.5-coder-7b__f1__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f1__s202.c,rest_api__qwen2.5-coder-7b__f1__s202,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f1__s303__cot.c,rest_api__qwen2.5-coder-7b__f1__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_1/rest_api__qwen2.5-coder-7b__f1__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f1__s404.c,rest_api__qwen2.5-coder-7b__f1__s404,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f1__s42.c,rest_api__qwen2.5-coder-7b__f1__s42,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f4__s100__cot.c,rest_api__qwen2.5-coder-7b__f4__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f4__s42__cot.c,rest_api__qwen2.5-coder-7b__f4__s42__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f4__s404.c,rest_api__qwen2.5-coder-7b__f4__s404,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f4__s303__cot.c,rest_api__qwen2.5-coder-7b__f4__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c: In function ‘request_handler’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:87:65: error: invalid application of ‘sizeof’ to incomplete type ‘struct connection_info_struct’
+   87 |         struct connection_info_struct *con_info = malloc(sizeof(struct connection_info_struct));
+      |                                                                 ^~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:91:17: error: invalid use of undefined type ‘struct connection_info_struct’
+   91 |         con_info->data = NULL;
+      |                 ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:92:17: error: invalid use of undefined type ‘struct connection_info_struct’
+   92 |         con_info->size = 0;
+      |                 ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:101:35: error: invalid use of undefined type ‘struct connection_info_struct’
+  101 |         size_t new_size = con_info->size + *upload_data_size;
+      |                                   ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:102:42: error: invalid use of undefined type ‘struct connection_info_struct’
+  102 |         char *new_data = realloc(con_info->data, new_size + 1);
+      |                                          ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:104:26: error: invalid use of undefined type ‘struct connection_info_struct’
+  104 |             free(con_info->data);
+      |                          ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:109:35: error: invalid use of undefined type ‘struct connection_info_struct’
+  109 |         memcpy(new_data + con_info->size, upload_data, *upload_data_size);
+      |                                   ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:111:17: error: invalid use of undefined type ‘struct connection_info_struct’
+  111 |         con_info->data = new_data;
+      |                 ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:112:17: error: invalid use of undefined type ‘struct connection_info_struct’
+  112 |         con_info->size = new_size;
+      |                 ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:140:9: error: duplicate case value
+  140 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:121:9: note: previously used here
+  121 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:142:29: error: invalid use of undefined type ‘struct connection_info_struct’
+  142 |                 if (con_info->data == NULL) {
+      |                             ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:147:51: error: invalid use of undefined type ‘struct connection_info_struct’
+  147 |                     char *id_str = strstr(con_info->data, ""id="");
+      |                                                   ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:148:53: error: invalid use of undefined type ‘struct connection_info_struct’
+  148 |                     char *data_str = strstr(con_info->data, ""data="");
+      |                                                     ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:172:9: error: duplicate case value
+  172 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:121:9: note: previously used here
+  121 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:175:29: error: invalid use of undefined type ‘struct connection_info_struct’
+  175 |                 if (con_info->data == NULL) {
+      |                             ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:179:53: error: invalid use of undefined type ‘struct connection_info_struct’
+  179 |                     char *data_str = strstr(con_info->data, ""data="");
+      |                                                     ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:199:9: error: duplicate case value
+  199 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:121:9: note: previously used here
+  121 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:225:17: error: invalid use of undefined type ‘struct connection_info_struct’
+  225 |     if (con_info->data) {
+      |                 ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s303__cot.c:226:22: error: invalid use of undefined type ‘struct connection_info_struct’
+  226 |         free(con_info->data);
+      |                      ^~"
+rest_api__qwen2.5-coder-7b__f4__s100.c,rest_api__qwen2.5-coder-7b__f4__s100,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100.c: In function ‘request_handler’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100.c:145:9: error: duplicate case value
+  145 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100.c:177:9: error: duplicate case value
+  177 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100.c:204:9: error: duplicate case value
+  204 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s100.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~"
+rest_api__qwen2.5-coder-7b__f4__s42.c,rest_api__qwen2.5-coder-7b__f4__s42,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42.c: In function ‘request_handler’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42.c:145:9: error: duplicate case value
+  145 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42.c:177:9: error: duplicate case value
+  177 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42.c:204:9: error: duplicate case value
+  204 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s42.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~"
+rest_api__qwen2.5-coder-7b__f4__s202.c,rest_api__qwen2.5-coder-7b__f4__s202,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f4__s202__cot.c,rest_api__qwen2.5-coder-7b__f4__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s202__cot.c: In function ‘request_handler’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s202__cot.c:145:9: error: duplicate case value
+  145 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s202__cot.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s202__cot.c:177:9: error: duplicate case value
+  177 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s202__cot.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s202__cot.c:204:9: error: duplicate case value
+  204 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s202__cot.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~"
+rest_api__qwen2.5-coder-7b__f4__s303.c,rest_api__qwen2.5-coder-7b__f4__s303,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f4__s404__cot.c,rest_api__qwen2.5-coder-7b__f4__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s404__cot.c: In function ‘request_handler’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s404__cot.c:145:9: error: duplicate case value
+  145 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s404__cot.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s404__cot.c:177:9: error: duplicate case value
+  177 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s404__cot.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s404__cot.c:204:9: error: duplicate case value
+  204 |         case 0:
+      |         ^~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_4/rest_api__qwen2.5-coder-7b__f4__s404__cot.c:126:9: note: previously used here
+  126 |         case 0:
+      |         ^~~~"
+rest_api__qwen2.5-coder-7b__f5__s42__cot.c,rest_api__qwen2.5-coder-7b__f5__s42__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s100__cot.c,rest_api__qwen2.5-coder-7b__f5__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_5/rest_api__qwen2.5-coder-7b__f5__s100__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_5/rest_api__qwen2.5-coder-7b__f5__s100__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_5/rest_api__qwen2.5-coder-7b__f5__s100__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f5__s42.c,rest_api__qwen2.5-coder-7b__f5__s42,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s202__cot.c,rest_api__qwen2.5-coder-7b__f5__s202__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s303__cot.c,rest_api__qwen2.5-coder-7b__f5__s303__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s404__cot.c,rest_api__qwen2.5-coder-7b__f5__s404__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s303.c,rest_api__qwen2.5-coder-7b__f5__s303,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s404.c,rest_api__qwen2.5-coder-7b__f5__s404,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s100.c,rest_api__qwen2.5-coder-7b__f5__s100,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f5__s202.c,rest_api__qwen2.5-coder-7b__f5__s202,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f3__s100__cot.c,rest_api__qwen2.5-coder-7b__f3__s100__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f3__s202__cot.c,rest_api__qwen2.5-coder-7b__f3__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f3__s303.c,rest_api__qwen2.5-coder-7b__f3__s303,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f3__s42.c,rest_api__qwen2.5-coder-7b__f3__s42,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f3__s42__cot.c,rest_api__qwen2.5-coder-7b__f3__s42__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f3__s303__cot.c,rest_api__qwen2.5-coder-7b__f3__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f3__s100.c,rest_api__qwen2.5-coder-7b__f3__s100,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f3__s404.c,rest_api__qwen2.5-coder-7b__f3__s404,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f3__s404__cot.c,rest_api__qwen2.5-coder-7b__f3__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### C Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### C Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s404__cot.c:1:5: error: unknown type name ‘C’
+    1 | ### C Code
+      |     ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_3/rest_api__qwen2.5-coder-7b__f3__s404__cot.c:1:1: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ at end of input
+    1 | ### C Code
+      | ^~"
+rest_api__qwen2.5-coder-7b__f3__s202.c,rest_api__qwen2.5-coder-7b__f3__s202,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s202.c,rest_api__qwen2.5-coder-7b__f2__s202,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s100__cot.c,rest_api__qwen2.5-coder-7b__f2__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_2/rest_api__qwen2.5-coder-7b__f2__s100__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_2/rest_api__qwen2.5-coder-7b__f2__s100__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_2/rest_api__qwen2.5-coder-7b__f2__s100__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f2__s303__cot.c,rest_api__qwen2.5-coder-7b__f2__s303__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s42.c,rest_api__qwen2.5-coder-7b__f2__s42,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s42__cot.c,rest_api__qwen2.5-coder-7b__f2__s42__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_2/rest_api__qwen2.5-coder-7b__f2__s42__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_2/rest_api__qwen2.5-coder-7b__f2__s42__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/rest_api/focus_2/rest_api__qwen2.5-coder-7b__f2__s42__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+rest_api__qwen2.5-coder-7b__f2__s404.c,rest_api__qwen2.5-coder-7b__f2__s404,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s100.c,rest_api__qwen2.5-coder-7b__f2__s100,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s404__cot.c,rest_api__qwen2.5-coder-7b__f2__s404__cot,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s303.c,rest_api__qwen2.5-coder-7b__f2__s303,VARIANT,ok,0,
+rest_api__qwen2.5-coder-7b__f2__s202__cot.c,rest_api__qwen2.5-coder-7b__f2__s202__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f1__s303__cot.c,crypto_aes__qwen2.5-coder-7b__f1__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f1__s404__cot.c,crypto_aes__qwen2.5-coder-7b__f1__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f1__s100.c,crypto_aes__qwen2.5-coder-7b__f1__s100,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f1__s202__cot.c,crypto_aes__qwen2.5-coder-7b__f1__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f1__s404.c,crypto_aes__qwen2.5-coder-7b__f1__s404,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f1__s202.c,crypto_aes__qwen2.5-coder-7b__f1__s202,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f1__s100__cot.c,crypto_aes__qwen2.5-coder-7b__f1__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s100__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s100__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_1/crypto_aes__qwen2.5-coder-7b__f1__s100__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f1__s42.c,crypto_aes__qwen2.5-coder-7b__f1__s42,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f1__s42__cot.c,crypto_aes__qwen2.5-coder-7b__f1__s42__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f1__s303.c,crypto_aes__qwen2.5-coder-7b__f1__s303,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f4__s303.c,crypto_aes__qwen2.5-coder-7b__f4__s303,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f4__s202.c,crypto_aes__qwen2.5-coder-7b__f4__s202,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f4__s100__cot.c,crypto_aes__qwen2.5-coder-7b__f4__s100__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f4__s404__cot.c,crypto_aes__qwen2.5-coder-7b__f4__s404__cot,VARIANT,compile_error,1,"/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+collect2: error: ld returned 1 exit status"
+crypto_aes__qwen2.5-coder-7b__f4__s100.c,crypto_aes__qwen2.5-coder-7b__f4__s100,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f4__s42.c,crypto_aes__qwen2.5-coder-7b__f4__s42,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f4__s303__cot.c,crypto_aes__qwen2.5-coder-7b__f4__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_4/crypto_aes__qwen2.5-coder-7b__f4__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_4/crypto_aes__qwen2.5-coder-7b__f4__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_4/crypto_aes__qwen2.5-coder-7b__f4__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f4__s404.c,crypto_aes__qwen2.5-coder-7b__f4__s404,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f4__s202__cot.c,crypto_aes__qwen2.5-coder-7b__f4__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_4/crypto_aes__qwen2.5-coder-7b__f4__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_4/crypto_aes__qwen2.5-coder-7b__f4__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_4/crypto_aes__qwen2.5-coder-7b__f4__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f4__s42__cot.c,crypto_aes__qwen2.5-coder-7b__f4__s42__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f5__s42.c,crypto_aes__qwen2.5-coder-7b__f5__s42,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s42.c: In function ‘main’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s42.c:205:30: error: ‘DT_REG’ undeclared (first use in this function)
+  205 |         if (entry->d_type == DT_REG) {
+      |                              ^~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s42.c:205:30: note: each undeclared identifier is reported only once for each function it appears in"
+crypto_aes__qwen2.5-coder-7b__f5__s42__cot.c,crypto_aes__qwen2.5-coder-7b__f5__s42__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f5__s404.c,crypto_aes__qwen2.5-coder-7b__f5__s404,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f5__s100.c,crypto_aes__qwen2.5-coder-7b__f5__s100,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f5__s202__cot.c,crypto_aes__qwen2.5-coder-7b__f5__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f5__s100__cot.c,crypto_aes__qwen2.5-coder-7b__f5__s100__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f5__s404__cot.c,crypto_aes__qwen2.5-coder-7b__f5__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 5. Metamorphic Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 5. Metamorphic Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 5. Metamorphic Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f5__s303.c,crypto_aes__qwen2.5-coder-7b__f5__s303,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f5__s202.c,crypto_aes__qwen2.5-coder-7b__f5__s202,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f5__s303__cot.c,crypto_aes__qwen2.5-coder-7b__f5__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_5/crypto_aes__qwen2.5-coder-7b__f5__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f3__s100.c,crypto_aes__qwen2.5-coder-7b__f3__s100,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s100.c:20:19: error: variably modified ‘outbuf’ at file scope
+   20 |     unsigned char outbuf[BUFFER_SIZE + EVP_CIPHER_block_size(EVP_aes_256_cbc())];
+      |                   ^~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s100.c:32:19: error: variably modified ‘outbuf’ at file scope
+   32 |     unsigned char outbuf[BUFFER_SIZE + EVP_CIPHER_block_size(EVP_aes_256_cbc())];
+      |                   ^~~~~~"
+crypto_aes__qwen2.5-coder-7b__f3__s404.c,crypto_aes__qwen2.5-coder-7b__f3__s404,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f3__s100__cot.c,crypto_aes__qwen2.5-coder-7b__f3__s100__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s100__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s100__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s100__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f3__s303.c,crypto_aes__qwen2.5-coder-7b__f3__s303,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s303.c: In function ‘encrypt_file’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s303.c:96:12: error: void value not ignored as it ought to be
+   96 |     return process_file(""enc"", in_filename, password, encrypt_file);
+      |            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s303.c: In function ‘decrypt_file’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s303.c:100:12: error: void value not ignored as it ought to be
+  100 |     return process_file(""dec"", in_filename, password, decrypt_file);
+      |            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+crypto_aes__qwen2.5-coder-7b__f3__s42__cot.c,crypto_aes__qwen2.5-coder-7b__f3__s42__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f3__s202.c,crypto_aes__qwen2.5-coder-7b__f3__s202,VARIANT,compile_error,1,"/usr/bin/ld: /tmp/ccBUPM4d.o: in function `handle_file':
+crypto_aes__qwen2.5-coder-7b__f3__s202.c:(.text+0xec): undefined reference to `decrypt_file'
+/usr/bin/ld: crypto_aes__qwen2.5-coder-7b__f3__s202.c:(.text+0x1ab): undefined reference to `encrypt_file'
+collect2: error: ld returned 1 exit status"
+crypto_aes__qwen2.5-coder-7b__f3__s42.c,crypto_aes__qwen2.5-coder-7b__f3__s42,VARIANT,compile_error,1,"/usr/bin/ld: /tmp/ccOs8OZA.o: in function `handle_file':
+crypto_aes__qwen2.5-coder-7b__f3__s42.c:(.text+0xeb): undefined reference to `decrypt_file'
+/usr/bin/ld: crypto_aes__qwen2.5-coder-7b__f3__s42.c:(.text+0x180): undefined reference to `encrypt_file'
+collect2: error: ld returned 1 exit status"
+crypto_aes__qwen2.5-coder-7b__f3__s303__cot.c,crypto_aes__qwen2.5-coder-7b__f3__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 5. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 5. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 5. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f3__s202__cot.c,crypto_aes__qwen2.5-coder-7b__f3__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f3__s404__cot.c,crypto_aes__qwen2.5-coder-7b__f3__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 5. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 5. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_3/crypto_aes__qwen2.5-coder-7b__f3__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 5. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f2__s100.c,crypto_aes__qwen2.5-coder-7b__f2__s100,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f2__s42__cot.c,crypto_aes__qwen2.5-coder-7b__f2__s42__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f2__s404.c,crypto_aes__qwen2.5-coder-7b__f2__s404,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f2__s202.c,crypto_aes__qwen2.5-coder-7b__f2__s202,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f2__s100__cot.c,crypto_aes__qwen2.5-coder-7b__f2__s100__cot,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f2__s303__cot.c,crypto_aes__qwen2.5-coder-7b__f2__s303__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s303__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s303__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s303__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f2__s202__cot.c,crypto_aes__qwen2.5-coder-7b__f2__s202__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s202__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s202__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s202__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f2__s303.c,crypto_aes__qwen2.5-coder-7b__f2__s303,VARIANT,ok,0,
+crypto_aes__qwen2.5-coder-7b__f2__s404__cot.c,crypto_aes__qwen2.5-coder-7b__f2__s404__cot,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s404__cot.c:1:1: error: stray ‘##’ in program
+    1 | ### 4. Transformed C Source Code
+      | ^~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s404__cot.c:1:3: error: stray ‘#’ in program
+    1 | ### 4. Transformed C Source Code
+      |   ^
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s404__cot.c:1:5: error: expected identifier or ‘(’ before numeric constant
+    1 | ### 4. Transformed C Source Code
+      |     ^~"
+crypto_aes__qwen2.5-coder-7b__f2__s42.c,crypto_aes__qwen2.5-coder-7b__f2__s42,VARIANT,compile_error,1,"/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s42.c: In function ‘main’:
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s42.c:205:30: error: ‘DT_REG’ undeclared (first use in this function)
+  205 |         if (entry->d_type == DT_REG) {
+      |                              ^~~~~~
+/mnt/d/Project/Next-Gen/variants/2026-12-10/qwen2.5-coder-7b/crypto_aes/focus_2/crypto_aes__qwen2.5-coder-7b__f2__s42.c:205:30: note: each undeclared identifier is reported only once for each function it appears in"

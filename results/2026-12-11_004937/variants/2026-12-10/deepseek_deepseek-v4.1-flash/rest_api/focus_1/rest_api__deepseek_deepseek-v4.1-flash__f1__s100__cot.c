@@ -1,0 +1,1 @@
+/* COMPLETE standalone compilable C99 file here — no placeholders or omitted functions */
