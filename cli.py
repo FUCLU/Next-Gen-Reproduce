@@ -10,6 +10,7 @@ import glob
 import json
 import time
 import shutil
+import tempfile
 import hashlib
 import argparse
 import importlib
@@ -485,7 +486,9 @@ def _run_git(
     timeout: int = 10,
     non_interactive: bool = False,
     no_optional_locks: Optional[bool] = None,
+    cwd: Optional[str] = None,
 ) -> subprocess.CompletedProcess:
+    work_dir = cwd or BASE_DIR
     readonly = _is_readonly_git_args(args) if no_optional_locks is None else bool(no_optional_locks)
     env = None
     if non_interactive or readonly:
@@ -495,10 +498,10 @@ def _run_git(
             env["GCM_INTERACTIVE"] = "never"
         if readonly:
             env["GIT_OPTIONAL_LOCKS"] = "0"
-    prefix = (["--no-optional-locks"] if readonly else []) + _git_filemode_prefix()
+    prefix = (["--no-optional-locks"] if readonly else []) + _git_filemode_prefix(work_dir)
     return subprocess.run(
         [git_bin] + prefix + args,
-        cwd=BASE_DIR,
+        cwd=work_dir,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -896,6 +899,299 @@ def cmd_sync():
     render_header()
     console.print(Rule("[bold cyan]Đồng Bộ Mã Nguồn Lên GitHub (Git Sync)[/]", align="left", style="cyan"))
     _sync_github_repo(reason="manual sync from CLI", force=True)
+
+
+def _summarize_results_dir() -> Tuple[List[str], List[str], int, int]:
+    """Return (root_files, snapshot_dirs, root_bytes, total_bytes) inside RESULTS_DIR."""
+    if not os.path.isdir(RESULTS_DIR):
+        return [], [], 0, 0
+    root_files: List[str] = []
+    snapshot_dirs: List[str] = []
+    root_bytes = 0
+    total_bytes = 0
+    for entry in sorted(os.listdir(RESULTS_DIR)):
+        if entry == ".gitkeep":
+            continue
+        p = os.path.join(RESULTS_DIR, entry)
+        if os.path.isfile(p):
+            sz = os.path.getsize(p)
+            root_files.append(entry)
+            root_bytes += sz
+            total_bytes += sz
+        elif os.path.isdir(p):
+            snapshot_dirs.append(entry)
+            for dp, _, fs in os.walk(p):
+                for fn in fs:
+                    try:
+                        total_bytes += os.path.getsize(os.path.join(dp, fn))
+                    except OSError:
+                        pass
+    return root_files, snapshot_dirs, root_bytes, total_bytes
+
+
+def _copy_results_payload(dest_results_dir: str, include_snapshots: bool = True) -> int:
+    """Populate a worktree's results/ directory cleanly from local RESULTS_DIR."""
+    if os.path.exists(dest_results_dir):
+        shutil.rmtree(dest_results_dir)
+    os.makedirs(dest_results_dir, exist_ok=True)
+    gitkeep_src = os.path.join(RESULTS_DIR, ".gitkeep")
+    gitkeep_dst = os.path.join(dest_results_dir, ".gitkeep")
+    if os.path.isfile(gitkeep_src):
+        shutil.copy2(gitkeep_src, gitkeep_dst)
+    else:
+        open(gitkeep_dst, "w", encoding="utf-8").close()
+
+    copied = 0
+    if not os.path.isdir(RESULTS_DIR):
+        return 0
+    for entry in sorted(os.listdir(RESULTS_DIR)):
+        if entry == ".gitkeep":
+            continue
+        src_p = os.path.join(RESULTS_DIR, entry)
+        dst_p = os.path.join(dest_results_dir, entry)
+        if os.path.isfile(src_p):
+            shutil.copy2(src_p, dst_p)
+            copied += 1
+        elif include_snapshots and os.path.isdir(src_p):
+            shutil.copytree(
+                src_p,
+                dst_p,
+                ignore=shutil.ignore_patterns(".git", "__pycache__"),
+                dirs_exist_ok=True,
+            )
+            for _, _, fs in os.walk(dst_p):
+                copied += len(fs)
+    return copied
+
+
+def _validate_results_branch_name(git_bin: str, branch: str, cur_branch: str) -> Optional[str]:
+    """Validate target results branch name and guard against pushing results/ to main/master."""
+    b = (branch or "").strip()
+    if not b:
+        return "Tên nhánh không được để trống."
+    if b in ("main", "master") or (cur_branch and b == cur_branch):
+        return f"Không dùng nhánh '{b}' (nhánh code chính). Hãy đặt nhánh riêng như 'results'."
+    chk = _run_git(git_bin, ["check-ref-format", f"refs/heads/{b}"], timeout=5)
+    if chk.returncode != 0:
+        return f"Tên nhánh '{b}' không hợp lệ theo quy tắc Git."
+    return None
+
+
+def _push_results_to_branch(
+    branch: str = "results",
+    include_snapshots: bool = True,
+    commit_msg: Optional[str] = None,
+    interactive: bool = True,
+) -> bool:
+    """Publish local results/ to a dedicated Git branch via an isolated worktree without modifying main."""
+    git_bin = _find_git_bin()
+    if not git_bin or not os.path.isdir(os.path.join(BASE_DIR, ".git")):
+        console.print("[bold red]✘ Không tìm thấy Git repository hợp lệ.[/]")
+        return False
+
+    cur_br_res = _run_git(git_bin, ["symbolic-ref", "--short", "HEAD"], timeout=5)
+    cur_branch = cur_br_res.stdout.strip() if cur_br_res.returncode == 0 else ""
+    err_br = _validate_results_branch_name(git_bin, branch, cur_branch)
+    if err_br:
+        console.print(f"[bold red]✘ {err_br}[/]")
+        return False
+
+    root_files, snapshot_dirs, root_bytes, total_bytes = _summarize_results_dir()
+    if not root_files and not snapshot_dirs:
+        console.print("[yellow]⚠ Thư mục results/ đang trống — hãy chạy pipeline (hoặc evaluate) trước.[/]")
+        return False
+
+    cfg = load_config()
+    if not _verify_or_choose_git_identity(cfg, interactive=interactive):
+        return False
+
+    default_msg = commit_msg or f"Publish results ({datetime.now().strftime('%Y-%m-%d %H:%M')})"
+    if interactive and not commit_msg:
+        default_msg = Prompt.ask("Commit message cho nhánh kết quả", default=default_msg).strip() or default_msg
+        if default_msg.lower() in ("0", "back", "b", "cancel", "huy"):
+            console.print("[yellow]Đã hủy đẩy kết quả.[/]")
+            return False
+
+    wt_dir = tempfile.mkdtemp(prefix="nextgen_results_wt_")
+    try:
+        with _GIT_WRITE_LOCK:
+            if not _cleanup_stale_git_index_lock(BASE_DIR, interactive=interactive):
+                return False
+
+            with console.status(f"[bold cyan]Đang kiểm tra nhánh remote '{branch}' & chuẩn bị worktree...", spinner="dots"):
+                _run_git(git_bin, ["fetch", "origin", branch], timeout=30, non_interactive=True, no_optional_locks=False)
+                has_remote = _run_git(git_bin, ["show-ref", "--verify", f"refs/remotes/origin/{branch}"], timeout=5).returncode == 0
+                has_local = _run_git(git_bin, ["show-ref", "--verify", f"refs/heads/{branch}"], timeout=5).returncode == 0
+                base_ref = f"origin/{branch}" if has_remote else (branch if has_local else "HEAD")
+
+                wt_add = _run_git(git_bin, ["worktree", "add", "--detach", wt_dir, base_ref], timeout=45, no_optional_locks=False)
+                if wt_add.returncode != 0:
+                    console.print(f"[bold red]✘ Không thể tạo worktree tạm:[/] {(wt_add.stderr or wt_add.stdout).strip()}")
+                    return False
+
+                copied = _copy_results_payload(os.path.join(wt_dir, "results"), include_snapshots=include_snapshots)
+                if copied == 0:
+                    console.print("[yellow]⚠ Không có file kết quả nào được chọn để đẩy.[/]")
+                    return False
+
+                p_add = _run_git(git_bin, ["add", "-A", "-f", "results"], timeout=60, no_optional_locks=False, cwd=wt_dir)
+                if p_add.returncode != 0:
+                    console.print(f"[bold red]✘ git add results/ thất bại:[/] {(p_add.stderr or p_add.stdout).strip()}")
+                    return False
+
+                st_res = _run_git(git_bin, ["status", "--porcelain", "--", "results"], timeout=15, cwd=wt_dir)
+                has_changes = bool(st_res.stdout.strip())
+                if has_changes:
+                    p_commit = _run_git(git_bin, ["commit", "-m", default_msg], timeout=60, no_optional_locks=False, cwd=wt_dir)
+                    if p_commit.returncode != 0:
+                        console.print(f"[bold red]✘ git commit thất bại:[/] {(p_commit.stderr or p_commit.stdout).strip()}")
+                        return False
+                elif has_remote:
+                    console.print(f"[bold green]✔ Nhánh '{branch}' trên GitHub đã khớp đúng bộ kết quả hiện tại (không có thay đổi mới).[/]")
+                    return True
+
+                p_push = _run_git(git_bin, ["push", "origin", f"HEAD:refs/heads/{branch}"], timeout=120, no_optional_locks=False, cwd=wt_dir)
+                if p_push.returncode != 0:
+                    console.print(f"[bold red]✘ git push lên nhánh '{branch}' thất bại:[/] {(p_push.stderr or p_push.stdout).strip()}")
+                    return False
+
+                sha_res = _run_git(git_bin, ["rev-parse", "HEAD"], timeout=5, cwd=wt_dir)
+                if sha_res.returncode == 0 and sha_res.stdout.strip():
+                    _run_git(git_bin, ["branch", "-f", branch, sha_res.stdout.strip()], timeout=5, no_optional_locks=False)
+
+        sel_mb = (total_bytes if include_snapshots else root_bytes) / 1048576.0
+        console.print(Panel(
+            f"[bold green]✔ Đã đẩy {copied} file ({sel_mb:.2f} MB) trong results/ lên nhánh [cyan]origin/{branch}[/]![/]\n"
+            f"[dim]Nhánh hiện tại của bạn ([white]{cur_branch or 'HEAD'}[/]) và thư mục results/ trên máy được giữ nguyên.\n\n"
+            f"[bold white]Hướng dẫn cho bạn của bạn (chạy 1 trong 2 cách để xem report):[/]\n"
+            f"  • Trong CLI này: gõ [bold cyan]12[/] (hoặc [bold cyan]sync-results[/]) ➔ chọn [bold yellow]2[/] (Kéo results/ về) ➔ gõ [bold cyan]10[/] ([bold cyan]report[/])\n"
+            f"  • Hoặc Git tay   : [cyan]git fetch origin {branch} && git restore --source=origin/{branch} --worktree -- results/[/]",
+            title=f"[bold green]Publish Results ➔ origin/{branch}[/]",
+            box=box.ROUNDED,
+            border_style="green",
+        ))
+        return True
+    finally:
+        try:
+            _run_git(git_bin, ["worktree", "remove", "--force", wt_dir], timeout=20, no_optional_locks=False)
+        except Exception:
+            pass
+        shutil.rmtree(wt_dir, ignore_errors=True)
+        try:
+            _run_git(git_bin, ["worktree", "prune"], timeout=10, no_optional_locks=False)
+        except Exception:
+            pass
+
+
+def _pull_results_from_branch(branch: str = "results", interactive: bool = True) -> bool:
+    """Fetch results/ from a dedicated remote branch into local workspace without switching off main."""
+    git_bin = _find_git_bin()
+    if not git_bin or not os.path.isdir(os.path.join(BASE_DIR, ".git")):
+        console.print("[bold red]✘ Không tìm thấy Git repository hợp lệ.[/]")
+        return False
+
+    b = (branch or "").strip()
+    if not b:
+        console.print("[bold red]✘ Tên nhánh không được để trống.[/]")
+        return False
+
+    with _GIT_WRITE_LOCK:
+        if not _cleanup_stale_git_index_lock(BASE_DIR, interactive=interactive):
+            return False
+
+        with console.status(f"[bold cyan]Đang tải results/ từ origin/{b}...", spinner="dots"):
+            f_res = _run_git(git_bin, ["fetch", "origin", b], timeout=60, no_optional_locks=False)
+        if f_res.returncode != 0:
+            console.print(f"[bold red]✘ Không fetch được nhánh 'origin/{b}':[/] {(f_res.stderr or f_res.stdout).strip()}")
+            return False
+
+        chk_tree = _run_git(git_bin, ["rev-parse", "--verify", f"origin/{b}:results"], timeout=5)
+        if chk_tree.returncode != 0:
+            console.print(f"[bold red]✘ Nhánh 'origin/{b}' không chứa thư mục results/.[/]")
+            return False
+
+        root_files, snapshot_dirs, _, _ = _summarize_results_dir()
+        if (root_files or snapshot_dirs) and interactive:
+            if not Confirm.ask(
+                f"Thư mục results/ trên máy đang có {len(root_files)} file & {len(snapshot_dirs)} snapshot. Ghi đè bằng bản từ origin/{b}?",
+                default=True,
+            ):
+                console.print("[yellow]Đã hủy kéo kết quả.[/]")
+                return False
+
+        with console.status(f"[bold green]Đang giải nén results/ từ origin/{b} vào máy...", spinner="dots"):
+            res_restore = _run_git(
+                git_bin,
+                ["restore", f"--source=origin/{b}", "--worktree", "--", "results"],
+                timeout=60,
+                no_optional_locks=False,
+            )
+            if res_restore.returncode != 0:
+                res_chk = _run_git(git_bin, ["checkout", f"origin/{b}", "--", "results"], timeout=60, no_optional_locks=False)
+                if res_chk.returncode != 0:
+                    console.print(f"[bold red]✘ Không thể lấy results/ từ origin/{b}:[/] {(res_chk.stderr or res_chk.stdout).strip()}")
+                    return False
+                _run_git(git_bin, ["reset", "--", "results"], timeout=15, no_optional_locks=False)
+
+    r_files, s_dirs, _, total_b = _summarize_results_dir()
+    console.print(Panel(
+        f"[bold green]✔ Đã lấy xong kết quả từ [cyan]origin/{b}[/] về [white]results/[/] ({len(r_files)} file gốc, {len(s_dirs)} snapshot, {total_b / 1048576.0:.2f} MB)![/]\n"
+        f"[dim]Nhánh code hiện tại vẫn sạch (không bị stage/dirty). Gõ [bold cyan]10[/] (hoặc [bold cyan]report[/]) để xem báo cáo ngay.[/]",
+        title=f"[bold green]Pull Results ◄ origin/{b}[/]",
+        box=box.ROUNDED,
+        border_style="green",
+    ))
+    return True
+
+
+def cmd_sync_results(
+    action: Optional[str] = None,
+    branch: Optional[str] = None,
+    include_snapshots: Optional[bool] = None,
+    interactive: bool = True,
+):
+    """Push or pull results/ via a dedicated GitHub branch without touching main."""
+    render_header()
+    console.print(Rule("[bold cyan]Đẩy / Kéo Kết Quả (results/) Qua Nhánh Riêng[/]", align="left", style="cyan"))
+
+    root_files, snapshot_dirs, root_bytes, total_bytes = _summarize_results_dir()
+    console.print(
+        f"[dim]Hiện trạng results/ trên máy: [white]{len(root_files)}[/] file gốc ({root_bytes / 1048576.0:.2f} MB)"
+        f" | [white]{len(snapshot_dirs)}[/] snapshot (tổng {total_bytes / 1048576.0:.2f} MB)[/]"
+    )
+
+    act = (action or "").strip().lower()
+    if act not in ("push", "pull"):
+        if not interactive:
+            act = "push"
+        else:
+            console.print("  [bold yellow]1[/] : [bold white]Đẩy results/ lên nhánh riêng[/] ([dim]tạo/cập nhật nhánh khác main, giữ nguyên workspace hiện tại[/])")
+            console.print("  [bold yellow]2[/] : [bold white]Kéo results/ từ nhánh riêng về máy[/] ([dim]cho bạn của bạn lấy kết quả về chạy lệnh 'report'[/])")
+            console.print("  [bold yellow]0[/] : [bold white]Quay lại[/]")
+            pick = Prompt.ask("Chọn thao tác", choices=["0", "1", "2"], default="1").strip()
+            if pick == "0":
+                return
+            act = "push" if pick == "1" else "pull"
+
+    target_branch = (branch or "").strip()
+    if not target_branch:
+        target_branch = Prompt.ask("Tên nhánh lưu kết quả", default="results").strip() if interactive else "results"
+
+    if act == "pull":
+        _pull_results_from_branch(branch=target_branch, interactive=interactive)
+        return
+
+    inc_snap = include_snapshots
+    if inc_snap is None:
+        if interactive and snapshot_dirs:
+            console.print(f"  [bold yellow]1[/] : Toàn bộ [cyan]results/[/] gồm cả {len(snapshot_dirs)} Archive Snapshot ({total_bytes / 1048576.0:.2f} MB) [green](Khuyên dùng — xem được cả snapshot & code .c)[/]")
+            console.print(f"  [bold yellow]2[/] : Chỉ các file report chính ở gốc [cyan]results/[/] ({root_bytes / 1048576.0:.2f} MB, bỏ qua snapshot)")
+            scope_pick = Prompt.ask("Chọn phạm vi đẩy", choices=["1", "2"], default="1").strip()
+            inc_snap = (scope_pick == "1")
+        else:
+            inc_snap = True
+
+    _push_results_to_branch(branch=target_branch, include_snapshots=bool(inc_snap), interactive=interactive)
 
 
 def _refresh_ahead_behind(git_bin: str, status: dict) -> None:
@@ -7473,12 +7769,13 @@ def cmd_interactive():
         "  [bold yellow]9[/]  hoặc [bold white]clean[/]      : Xem hiện trạng output đang có, xem tree & xóa toàn bộ/chọn lọc\n"
         "  [bold yellow]10[/] hoặc [bold white]report[/]     : In báo cáo đánh giá tổng quát (+ Focus breakdown & chú thích)\n"
         "  [bold yellow]i[/]  hoặc [bold white]inspect[/]    : Soi chi tiết từng mẫu (Diff code .c, Gate C1..C5, R2, strace, YARA)\n"
-        "  [bold yellow]11[/] hoặc [bold white]sync[/]       : Đồng bộ code/source/prompts/notebook lên GitHub (auto-sync chạy kèm sau 3a/3b/6/7/8)\n\n"
+        "  [bold yellow]11[/] hoặc [bold white]sync[/]        : Đồng bộ code/source/prompts/notebook lên GitHub (auto-sync chạy kèm sau 3a/3b/6/7/8)\n"
+        "  [bold yellow]12[/] hoặc [bold white]sync-results[/]: Đẩy/kéo thư mục results/ qua nhánh riêng (giữ sạch main để xem report)\n\n"
         "[dim]TIỆN ÍCH:[/] [cyan]models[/] (check/đổi model API)  |  [cyan]remote[/] (kiểm tra/pull Git)  |  [cyan]watch[/] (realtime 20s)  |  [cyan]deps[/] (cài gói)  |  [cyan]reload[/]  |  [cyan]clear[/]  |  [cyan]exit[/]"
     )
     console.print(Panel(
         menu_text,
-        title="[bold cyan]Interactive Shell (REPL) - Chọn mã lệnh (1, 2, f, bm, 3a-3c, 4-8, r, 9-11, i) hoặc tên lệnh[/]",
+        title="[bold cyan]Interactive Shell (REPL) - Chọn mã lệnh (1, 2, f, bm, 3a-3c, 4-8, r, 9-12, i) hoặc tên lệnh[/]",
         box=box.ROUNDED,
         border_style="cyan"
     ))
@@ -7602,6 +7899,12 @@ def cmd_interactive():
                     cmd_sync()
                     watcher.refresh_baseline()
                     watcher.refresh_data_baseline()
+                elif base_cmd in ["12", "sync-results", "sync_results", "push-results", "pull-results"]:
+                    sr_action = "push" if base_cmd == "push-results" else ("pull" if base_cmd == "pull-results" else (parts[1].lower() if len(parts) > 1 else None))
+                    sr_branch = parts[1] if (base_cmd in ("push-results", "pull-results") and len(parts) > 1) else (parts[2] if len(parts) > 2 else None)
+                    cmd_sync_results(action=sr_action, branch=sr_branch, interactive=True)
+                    watcher.refresh_baseline()
+                    watcher.refresh_data_baseline()
                 elif base_cmd in ["remote", "update", "fetch", "git-pull", "check-remote"]:
                     st = check_remote_updates(interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
                     watcher.set_baseline(st)
@@ -7623,7 +7926,7 @@ def cmd_interactive():
                 elif base_cmd == "help":
                     console.print(Panel(menu_text, box=box.ROUNDED))
                 else:
-                    console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ [bold yellow]1-11[/] / [bold yellow]3a-3c[/] / [bold yellow]r[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
+                    console.print(f"[bold red]Lệnh không hợp lệ:[/] '{cmd}'. Gõ [bold yellow]1-12[/] / [bold yellow]3a-3c[/] / [bold yellow]r[/] hoặc [bold cyan]help[/] để xem danh sách.", style="red")
             except (KeyboardInterrupt, EOFError):
                 console.print("\n[bold yellow]Đã nhận lệnh thoát (Ctrl+C / EOF). Hẹn gặp lại![/]")
                 break
@@ -7712,6 +8015,12 @@ def main():
     # sync
     subparsers.add_parser("sync", help="Commit & push local code changes to GitHub remote")
 
+    # sync-results
+    sr_p = subparsers.add_parser("sync-results", aliases=["push-results", "pull-results"], help="Push or pull results/ via a dedicated Git branch (without modifying main)")
+    sr_p.add_argument("--action", choices=["push", "pull"], help="Push local results/ to branch or pull results/ from branch")
+    sr_p.add_argument("--branch", default=None, help="Dedicated Git branch name for results (default: results)")
+    sr_p.add_argument("--no-snapshots", action="store_true", help="When pushing, exclude archive snapshot subfolders and push only root results files")
+
     # remote
     subparsers.add_parser("remote", help="Check remote for new commits and fetch/merge/pull")
 
@@ -7766,6 +8075,14 @@ def main():
         cmd_clean()
     elif args.subcommand == "sync":
         cmd_sync()
+    elif args.subcommand in ("sync-results", "push-results", "pull-results"):
+        sr_act = "push" if args.subcommand == "push-results" else ("pull" if args.subcommand == "pull-results" else getattr(args, "action", None))
+        cmd_sync_results(
+            action=sr_act,
+            branch=getattr(args, "branch", None),
+            include_snapshots=(False if getattr(args, "no_snapshots", False) else None),
+            interactive=(not args.batch and sys.stdin.isatty()),
+        )
     elif args.subcommand == "remote":
         cmd_remote()
     elif args.subcommand in ["deps", "install-deps"]:
