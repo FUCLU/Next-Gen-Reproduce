@@ -419,19 +419,22 @@ def render_flow_diagram(console) -> int:
                 ),
                 (
                     "1a — LLM sửa Code C (generate ➔ validate)",
-                    "Ai thay đổi: LLM (Qwen / GPT...).\n"
-                    "Đổi cái gì: Viết lại trực tiếp mã nguồn C (đổi vòng lặp, hàm, rẽ nhánh) từ source/*.c + 5 Focus + profile + seed.\n"
-                    "Sinh ra gì: File code C mới (variants/**/*.c); bước sau ở validate mới chạy GCC -O2 biên dịch ra file ELF.",
+                    "Ai thay đổi: LLM (Qwen / DeepSeek / GPT...).\n"
+                    "Đổi cái gì: Viết lại trực tiếp mã nguồn C theo 5 Focus + seed với 2 profile: `codegenome` (trực tiếp) và `cot_strict` (ép suy luận `<think>` + xuất `<manifest>` JSON + `<c_code>`).\n"
+                    "Kiểm tra sơ bộ: Tự động chấm `schema_valid` & `sanity_ok` (hợp đồng I/O, từ khóa bắt buộc) trước khi lưu `variants/<ngày>/<model>/`; bước `validate` sau đó mới dịch GCC -O2 ra ELF.",
                 ),
                 (
                     "1b — LLM sửa Mã máy ASM (bin-llm, §5.3)",
-                    "Ai thay đổi: LLM + công cụ đọc/vá nhị phân (objdump + Keystone).\n"
-                    "Đổi cái gì: KHÔNG đụng vào code C; GCC -O2 dịch source/*.c thành *__ORIGINAL trước, rồi LLM sửa từng lệnh hợp ngữ (ASM) với ràng buộc new_size <= old_size.\n"
-                    "Sinh ra gì: File chạy ELF đã vá (*__binllm__*) lưu trong binaries/.",
+                    "Ai thay đổi: LLM + công cụ đọc/vá nhị phân (`objdump` + Keystone/`rasm2`).\n"
+                    "Đổi cái gì: KHÔNG đụng code C; dịch `*__ORIGINAL` trước, trích tối đa 8 hàm (`>= 3` lệnh), rồi yêu cầu LLM đề xuất JSON patch thay lệnh tại chỗ với 3 ràng buộc chặt:\n"
+                    "  • Kích thước: `new_size <= old_size` (thiếu byte thì đệm `0x90` NOP; trùng byte gốc thì bỏ qua).\n"
+                    "  • Vùng cấm & Cờ CPU: Không sửa `rip`, lệnh nhảy/gọi (`j*`, `call`, `ret`, `endbr64`), giữ đúng cờ `ZF/CF/SF/OF`.\n"
+                    "Cơ chế Rollback & Lưu vết: Đóng file rồi chạy `test_binary` ngay sau từng patch — `pass` mới giữ (`applied`), lỗi là hoàn tác byte gốc (`rollback`), ghi audit vào `binary_llm_patches.jsonl`.",
                 ),
                 (
-                    "1c·1 — Đổi cờ GCC (baselines — KHÔNG sửa code C)",
+                    "1c·1 — Đổi cờ GCC (baselines — KHÔNG sửa code C, TẤT ĐỊNH)",
                     "Ai thay đổi: Trình biên dịch GCC (dịch nguyên file source/*.c, không sửa dòng code nào) so với bản gốc -O2.\n"
+                    "Tính chất: Tất định (deterministic) — cùng source & GCC luôn ra ELF giống hệt nhau; đóng vai trò mốc sàn tối thiểu để tính `DivRatio` khi chưa có MetaMe.\n"
                     "-O0 (tắt tối ưu): Đẩy/đọc biến stack liên tục ➔ m1 & truy cập nhớ m5 tăng vọt.\n"
                     "-O1 (tối ưu nhẹ): Dọn code thừa cơ bản, ít gộp hàm ➔ giữ cấu trúc gần mã C gốc.\n"
                     "-O3 (tối đa tốc độ): Trải vòng lặp (unroll), vector SIMD & inline gắt ➔ đổi lệnh toán & m1.\n"
@@ -440,10 +443,11 @@ def render_flow_diagram(console) -> int:
                     "Sinh ra gì: Các file ELF *__compiler__* làm mốc đối chứng.",
                 ),
                 (
-                    "1c·2 — Công cụ MetaMe (baselines — tráo ASM)",
+                    "1c·2 — Công cụ MetaMe (baselines — tráo ASM, NGẪU NHIÊN)",
                     "Ai thay đổi: Công cụ MetaMe (không dùng LLM).\n"
-                    "Đổi cái gì: Lấy ELF *__ORIGINAL rồi tự tìm và tráo các lệnh ASM tương đương tại chỗ bên trong phần mã máy.\n"
-                    "Sinh ra gì: File ELF *__metame__* làm mốc biến hình nhị phân cổ điển.",
+                    "Đổi cái gì: Lấy ELF `*__ORIGINAL` (hoặc `-no-pie` nếu cần) rồi tráo ngẫu nhiên các lệnh ASM tương đương tại chỗ bên trong mã máy (mặc định 3 biến thể `v1..v3` khác nhau mỗi lần chạy).\n"
+                    "Vai trò: Làm mẫu chuẩn chính (`ref`) để tính `DivRatio` và đối chứng trực tiếp ở cùng mức nhị phân với `1b`.\n"
+                    "Sinh ra gì: Các file ELF `*__metame__*` trong `binaries/`.",
                 ),
             ],
             "bold bright_green",
@@ -493,10 +497,11 @@ def render_flow_diagram(console) -> int:
             "4. Stage 4 (evaluate / report): Chấm điểm khác biệt & Kiểm tra né luật YARA",
             [
                 (
-                    "distance.py & visualizer.py · Quy 8 đặc trưng thành điểm số & biểu đồ",
-                    "Làm để gì: Gộp bộ 8 số m1..m8 thành 1 chỉ số khoảng cách so với *__ORIGINAL, tính tỷ lệ DivRatio (AI hơn truyền thống gấp mấy lần), rồi vẽ biểu đồ Radar 8 trục & so sánh.\n"
-                    "Tại sao phải thêm Fixed Norm & No-m1 Norm: Trong 8 số, riêng m1 (tổng số lệnh) lớn hàng trăm/ngàn còn m2..m5 chỉ là % (0..100). Nếu cộng thẳng thô (Paper Raw), chênh lệch m1 chiếm 50–99.9% điểm số (m1 Dom%) khiến 'code dài hơn = biến hình giỏi hơn'!\n"
-                    "Cách khắc phục công bằng: Fixed Norm đưa cả 8 số về cùng thang [0, 1]; No-m1 Norm bỏ hẳn m1 để chấm thuần cấu trúc m2..m8; Cosine đo độ lệch hướng của bộ 8 số.\n"
+                    "distance.py & visualizer.py · Khoảng cách gốc, Pairwise & DivRatio",
+                    "Làm để gì: Gộp bộ 8 số m1..m8 thành khoảng cách so với `*__ORIGINAL` (`distance_matrix.csv`), tính tỷ lệ `DivRatio` = khoảng cách biến thể / khoảng cách trung bình của `MetaMe` (hoặc `gcc-O1` nếu chưa có MetaMe), rồi vẽ biểu đồ Radar 8 trục.\n"
+                    "Distance to Original vs Pairwise Matrix: `distance_matrix.csv` đo độ xa so với bản gốc; còn `pairwise_matrix_<benchmark>.csv` đo khoảng cách chuẩn hóa từng cặp **giữa các biến thể với nhau** để kiểm tra LLM qua nhiều Focus/Seed có tự đa dạng hay bị lặp một khuôn.\n"
+                    "Tại sao phải thêm Fixed Norm & No-m1 Norm: Riêng `m1` (tổng số lệnh) lớn hàng trăm/ngàn còn `m2..m5` chỉ là % (`0..100`). Nếu cộng thẳng thô (Paper Raw), chênh lệch `m1` chiếm 50–99.9% điểm số (`m1 Dom%`), khiến code dài hơn bị hiểu nhầm là biến hình giỏi hơn.\n"
+                    "Cách khắc phục công bằng: `Fixed Norm` chuẩn hóa Min-Max từng chương trình về `[0, 1]`; `No-m1 Norm` bỏ hẳn `m1` để chấm thuần cấu trúc `m2..m8`; `Cosine` đo độ lệch hướng của vector 8 chiều.\n"
                     "Đầu ra: distance_matrix.csv, pairwise_matrix_*.csv, radar_*.png, divergence_comparison.png.",
                 ),
                 (
@@ -508,6 +513,24 @@ def render_flow_diagram(console) -> int:
                 ),
             ],
             "bold bright_magenta",
+        ),
+        (
+            "5. Phản biện, Matched Subset & Lưu vết Checkpoint / Resume",
+            [
+                (
+                    "Threats to Validity · Giới hạn cần nêu khi báo cáo",
+                    "Toy Benchmark vs Malware thật: 5 chương trình C lành tính thiếu các kỹ thuật thực chiến của malware (packing, anti-debug, API hashing, giao tiếp C2), nên tỷ lệ né ở toy benchmark không suy ra trực tiếp sang malware ngoài thực tế.\n"
+                    "Hạn chế của Test Suite (`test_binary`): Vượt qua bộ test hữu hạn chứng minh bảo toàn hành vi trên các ca đã kiểm thử, nhưng không phải chứng minh hình thức (formal equivalence) cho mọi đầu vào ngoài test.\n"
+                    "Matched Subset (Chống nhiễu biến): Không gộp mù số trung bình nếu lệch tập benchmark hoặc khác model/profile — `reporter.py` tự tính `matched_sources` và tách bảng theo từng ô `Method × Model × Prompt`.",
+                ),
+                (
+                    "Lưu vết dữ liệu & Nơi chạy (Cloud / API vs WSL Offline)",
+                    "Phase 1a (`generate`): Cần API/Kaggle GPU, lưu tại `variants/<ngày>/<model>/` & `variants/metadata.jsonl` (tự động skip file `.c` đã có khi resume).\n"
+                    "Phase 1b (`bin-llm`): Chạy trên ELF ở WSL/Kaggle, lưu log & checkpoint từng mẫu tại `results/binary_llm_patches.jsonl`.\n"
+                    "Phase 1c (`baselines`) & Stage 2–4: Chạy **100% offline** trong WSL (GCC, MetaMe, Radare2, `strace`, YARA); kết quả cuối lưu tách theo từng bản chụp tại `results/<timestamp>/FINAL_SUMMARY.md`.",
+                ),
+            ],
+            "bold white",
         ),
     ]
 

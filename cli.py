@@ -19,7 +19,7 @@ import threading
 import contextlib
 import subprocess
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Tuple
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
@@ -367,18 +367,135 @@ def _find_git_bin() -> Optional[str]:
     return None
 
 
+_GIT_WRITE_LOCK = threading.RLock()
+_READONLY_GIT_SUBCOMMANDS = frozenset({
+    "status", "diff", "log", "rev-list", "rev-parse",
+    "for-each-ref", "symbolic-ref", "ls-remote", "show",
+})
+
+
+def _git_filemode_prefix(repo_dir: Optional[str] = None) -> list:
+    target = str(repo_dir or BASE_DIR)
+    return ["-c", "core.filemode=false"] if (os.name == "nt" or target.startswith("/mnt/")) else []
+
+
+def _is_readonly_git_args(args: list) -> bool:
+    if not args:
+        return False
+    if args[0] in _READONLY_GIT_SUBCOMMANDS:
+        return True
+    if "--get" in args:
+        return True
+    if len(args) >= 2 and args[:2] == ["remote", "get-url"]:
+        return True
+    return False
+
+
+def _is_git_process_running() -> bool:
+    """Best-effort check for active git processes before treating .git/index.lock as stale."""
+    if os.name == "nt":
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            res = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq git.exe", "/NH"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                creationflags=flags,
+            )
+            return "git.exe" in (res.stdout or "").lower()
+        except Exception:
+            return False
+
+    try:
+        for entry in os.scandir("/proc"):
+            if not entry.name.isdigit():
+                continue
+            try:
+                with open(os.path.join(entry.path, "comm"), "r", encoding="utf-8", errors="ignore") as f:
+                    if f.read().strip() == "git":
+                        return True
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return False
+
+
+def _cleanup_stale_git_index_lock(
+    repo_dir: Optional[str] = None,
+    wait_seconds: float = 1.5,
+    stale_age_seconds: float = 45.0,
+    interactive: bool = True,
+) -> bool:
+    """
+    Wait briefly if .git/index.lock is active; auto-clean stale 0-byte or old locks
+    left behind by crashed/killed git processes when no git process is running.
+    """
+    lock_path = os.path.join(repo_dir or BASE_DIR, ".git", "index.lock")
+    if not os.path.exists(lock_path):
+        return True
+
+    deadline = time.monotonic() + max(0.0, wait_seconds)
+    while time.monotonic() < deadline and os.path.exists(lock_path):
+        time.sleep(0.25)
+    if not os.path.exists(lock_path):
+        return True
+
+    if _is_git_process_running():
+        console.print("[bold red]✘ Đang có tiến trình git khác chạy trong hệ thống — hãy đợi nó xong rồi thử lại.[/]")
+        return False
+
+    try:
+        st = os.stat(lock_path)
+        size = int(st.st_size)
+        age = max(0.0, time.time() - st.st_mtime)
+    except OSError:
+        return not os.path.exists(lock_path)
+
+    if size == 0 or age >= stale_age_seconds:
+        try:
+            os.remove(lock_path)
+            console.print(
+                f"[yellow]⚠ Phát hiện .git/index.lock bị kẹt từ trước ({size}B, {int(age)}s) — đã tự dọn sạch để tiếp tục.[/]"
+            )
+            return True
+        except OSError as exc:
+            console.print(f"[bold red]✘ Không thể xóa .git/index.lock bị kẹt:[/] {exc}")
+            return False
+
+    if interactive and sys.stdin.isatty():
+        if Confirm.ask(
+            f"Phát hiện .git/index.lock ({size}B, tạo cách đây {int(age)}s) nhưng không thấy tiến trình git nào. Xóa để tiếp tục?",
+            default=False,
+        ):
+            try:
+                os.remove(lock_path)
+                return True
+            except OSError as exc:
+                console.print(f"[bold red]✘ Không thể xóa .git/index.lock:[/] {exc}")
+                return False
+    console.print("[bold red]✘ Tồn tại .git/index.lock — vui lòng kiểm tra và xóa thủ công nếu không còn lệnh git nào đang chạy.[/]")
+    return False
+
+
 def _run_git(
     git_bin: str,
     args: list,
     timeout: int = 10,
     non_interactive: bool = False,
+    no_optional_locks: Optional[bool] = None,
 ) -> subprocess.CompletedProcess:
+    readonly = _is_readonly_git_args(args) if no_optional_locks is None else bool(no_optional_locks)
     env = None
-    if non_interactive:
+    if non_interactive or readonly:
         env = os.environ.copy()
-        env["GIT_TERMINAL_PROMPT"] = "0"
-        env["GCM_INTERACTIVE"] = "never"
-    prefix = ["-c", "core.filemode=false"] if (os.name == "nt" or str(BASE_DIR).startswith("/mnt/")) else []
+        if non_interactive:
+            env["GIT_TERMINAL_PROMPT"] = "0"
+            env["GCM_INTERACTIVE"] = "never"
+        if readonly:
+            env["GIT_OPTIONAL_LOCKS"] = "0"
+    prefix = (["--no-optional-locks"] if readonly else []) + _git_filemode_prefix()
     return subprocess.run(
         [git_bin] + prefix + args,
         cwd=BASE_DIR,
@@ -740,11 +857,23 @@ def _sync_github_repo(reason: str = "pipeline sync", force: bool = False) -> boo
                 return False
 
         msg_action = "Đang commit & đồng bộ thay đổi lên GitHub..." if has_dirty else f"Phát hiện {unpushed} commit chưa đẩy, đang push lên GitHub..."
-        with console.status(f"[bold green]{msg_action}", spinner="dots"):
-            if has_dirty:
-                subprocess.run([git_bin, "-c", "core.filemode=false", "add", "."] if (os.name == "nt" or str(BASE_DIR).startswith("/mnt/")) else [git_bin, "add", "."], cwd=BASE_DIR, check=True)
-                subprocess.run([git_bin, "commit", "-m", commit_msg], cwd=BASE_DIR, check=False)
-            p_push = _run_git(git_bin, ["push"], timeout=60)
+        with _GIT_WRITE_LOCK:
+            if has_dirty and not _cleanup_stale_git_index_lock(BASE_DIR, interactive=force):
+                return False
+            with console.status(f"[bold green]{msg_action}", spinner="dots"):
+                if has_dirty:
+                    p_add = _run_git(git_bin, ["add", "."], timeout=60, no_optional_locks=False)
+                    if p_add.returncode != 0:
+                        err_add = (p_add.stderr or p_add.stdout).strip()
+                        console.print(f"[bold red]✘ git add thất bại:[/] {err_add}")
+                        return False
+                    p_commit = _run_git(git_bin, ["commit", "-m", commit_msg], timeout=60, no_optional_locks=False)
+                    if p_commit.returncode != 0:
+                        out_commit = f"{p_commit.stdout}\n{p_commit.stderr}".strip()
+                        if "nothing to commit" not in out_commit.lower():
+                            console.print(f"[bold red]✘ git commit thất bại:[/] {out_commit}")
+                            return False
+                p_push = _run_git(git_bin, ["push"], timeout=60, no_optional_locks=False)
 
         if p_push.returncode == 0:
             id_after = _get_git_identity_info(load_config())
@@ -1101,114 +1230,118 @@ def _execute_remote_sync_action(git_bin: str, status: dict, action: str) -> bool
                 console.print(f"[dim]{diff_stat.stdout.strip()}[/]")
         return True
 
-    _refresh_ahead_behind(git_bin, status)
-    stashed = False
-    if status["dirty_count"] > 0:
-        console.print(f"[yellow]⚠ Phát hiện {status['dirty_count']} file đang sửa chưa commit trên máy.[/]")
-        console.print("[dim]  (git stash = cất tạm code bạn đang sửa vào ngăn riêng, đồng bộ xong tự lấy ra lại — không mất code.)[/]")
-        console.print("  [bold yellow]1[/] : Tự động [cyan]git stash[/] ➔ đồng bộ ➔ [cyan]git stash pop[/] (khuyên dùng)")
-        console.print("  [bold yellow]2[/] : Chạy trực tiếp không stash (sẽ dừng lại nếu đụng file bạn đang sửa)")
-        console.print("  [bold yellow]0[/] : Hủy thao tác đồng bộ")
-        dirty_choice = Prompt.ask("Chọn cách xử lý file đang sửa", choices=["0", "1", "2"], default="1").strip()
-        if dirty_choice == "0":
-            console.print("[yellow]Đã hủy đồng bộ.[/]")
+    with _GIT_WRITE_LOCK:
+        if not _cleanup_stale_git_index_lock(BASE_DIR, interactive=True):
             return False
-        if dirty_choice == "1":
-            st_res = _run_git(git_bin, ["stash", "push", "-u", "-m", "auto-stash before remote sync"], timeout=30)
-            if st_res.returncode != 0:
-                console.print(f"[bold red]✘ git stash thất bại:[/] {st_res.stderr.strip() or st_res.stdout.strip()}")
+
+        _refresh_ahead_behind(git_bin, status)
+        stashed = False
+        if status["dirty_count"] > 0:
+            console.print(f"[yellow]⚠ Phát hiện {status['dirty_count']} file đang sửa chưa commit trên máy.[/]")
+            console.print("[dim]  (git stash = cất tạm code bạn đang sửa vào ngăn riêng, đồng bộ xong tự lấy ra lại — không mất code.)[/]")
+            console.print("  [bold yellow]1[/] : Tự động [cyan]git stash[/] ➔ đồng bộ ➔ [cyan]git stash pop[/] (khuyên dùng)")
+            console.print("  [bold yellow]2[/] : Chạy trực tiếp không stash (sẽ dừng lại nếu đụng file bạn đang sửa)")
+            console.print("  [bold yellow]0[/] : Hủy thao tác đồng bộ")
+            dirty_choice = Prompt.ask("Chọn cách xử lý file đang sửa", choices=["0", "1", "2"], default="1").strip()
+            if dirty_choice == "0":
+                console.print("[yellow]Đã hủy đồng bộ.[/]")
                 return False
-            stashed = "no local changes to save" not in (st_res.stdout + st_res.stderr).lower()
-            if stashed:
-                console.print("[green]✔ Đã tạm cất thay đổi cục bộ vào stash.[/]")
-
-    old_head = status["head_sha"]
-    with console.status(f"[bold cyan]Đang thực hiện {action}...", spinner="dots"):
-        if action == "merge":
-            if status["has_unfetched"] or not status["tracking_sha"]:
-                f_res = _run_git(git_bin, ["fetch", remote_name], timeout=60)
-                if f_res.returncode != 0:
-                    console.print(f"[bold red]✘ git fetch thất bại:[/] {f_res.stderr.strip() or f_res.stdout.strip()}")
-                    if stashed:
-                        _run_git(git_bin, ["stash", "pop"], timeout=30)
+            if dirty_choice == "1":
+                st_res = _run_git(git_bin, ["stash", "push", "-u", "-m", "auto-stash before remote sync"], timeout=30, no_optional_locks=False)
+                if st_res.returncode != 0:
+                    console.print(f"[bold red]✘ git stash thất bại:[/] {st_res.stderr.strip() or st_res.stdout.strip()}")
                     return False
-            sync_res = _run_git(git_bin, ["merge", merge_target], timeout=60)
-        elif action == "pull":
-            sync_res = _run_git(git_bin, ["pull", "--no-rebase", remote_name, target_branch], timeout=60)
-        elif action == "rebase":
-            sync_res = _run_git(git_bin, ["pull", "--rebase", remote_name, target_branch], timeout=60)
-        else:
-            return False
+                stashed = "no local changes to save" not in (st_res.stdout + st_res.stderr).lower()
+                if stashed:
+                    console.print("[green]✔ Đã tạm cất thay đổi cục bộ vào stash.[/]")
 
-    if sync_res.returncode != 0:
-        err = (sync_res.stderr or sync_res.stdout).strip()
-        console.print(f"[bold red]✘ {action} gặp lỗi/xung đột:[/]\n{err}")
-        conf_res = _run_git(git_bin, ["diff", "--name-only", "--diff-filter=U"], timeout=10)
-        has_conflicts = bool(conf_res.returncode == 0 and conf_res.stdout.strip())
-        if has_conflicts:
-            console.print("[bold yellow]Các file đang bị trùng sửa (conflict):[/]")
-            for f in conf_res.stdout.splitlines():
-                console.print(f"  - {f}")
-            abort_cmd = "git rebase --abort" if action == "rebase" else "git merge --abort"
-            cont_cmd = "git rebase --continue" if action == "rebase" else "git commit"
-            stash_block = (
-                "\n\n• [bold white]Lấy lại code đã cất tạm (stash):[/]\n"
-                "    [cyan]git stash list[/]  (xem ngăn tạm)  |  [cyan]git stash pop[/]  (lấy lại)"
-                if stashed
-                else ""
-            )
-            console.print(Panel(
-                f"• [bold white]Cách 1 — Sửa conflict rồi chạy tiếp:[/]\n"
-                f"    1. Mở file trên, chọn code giữ lại (xóa <<<<<<< / ======= / >>>>>>>) rồi lưu.\n"
-                f"    2. Chạy: [cyan]git add .[/]  tiếp theo  [cyan]{cont_cmd}[/]\n\n"
-                f"• [bold white]Cách 2 — Hoàn tác an toàn (KHÔNG mất code):[/]\n"
-                f"    Chạy: [yellow]{abort_cmd}[/]  (quay về nguyên trạng trước lúc pull)\n\n"
-                f"• [bold white]Cách 3 — Bỏ hẳn code máy để lấy y hệt GitHub (CẨN THẬN):[/]\n"
-                f"    1. Chạy: [yellow]{abort_cmd}[/]  tiếp theo  [red]git reset --hard {merge_target}[/]\n"
-                f"    2. [dim]Lưu ý: --hard sẽ XÓA SẠCH sửa đổi chưa commit; git reset thường chỉ rút khỏi hàng chờ.[/]"
-                + stash_block,
-                title="[bold yellow]Hướng Dẫn Xử Lý Conflict[/]",
-                box=box.ROUNDED,
-                border_style="yellow",
-            ))
-        git_dir = os.path.join(BASE_DIR, ".git")
-        in_progress = any(os.path.exists(os.path.join(git_dir, marker)) for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
-        if stashed:
-            if not has_conflicts and not in_progress:
-                pop_res = _run_git(git_bin, ["stash", "pop"], timeout=30)
-                if pop_res.returncode == 0:
-                    console.print("[green]✔ Đã tự động khôi phục các thay đổi cục bộ từ stash.[/]")
+        old_head = status["head_sha"]
+        with console.status(f"[bold cyan]Đang thực hiện {action}...", spinner="dots"):
+            if action == "merge":
+                if status["has_unfetched"] or not status["tracking_sha"]:
+                    f_res = _run_git(git_bin, ["fetch", remote_name], timeout=60, no_optional_locks=False)
+                    if f_res.returncode != 0:
+                        console.print(f"[bold red]✘ git fetch thất bại:[/] {f_res.stderr.strip() or f_res.stdout.strip()}")
+                        if stashed:
+                            _run_git(git_bin, ["stash", "pop"], timeout=30, no_optional_locks=False)
+                        return False
+                sync_res = _run_git(git_bin, ["merge", merge_target], timeout=60, no_optional_locks=False)
+            elif action == "pull":
+                sync_res = _run_git(git_bin, ["pull", "--no-rebase", remote_name, target_branch], timeout=60, no_optional_locks=False)
+            elif action == "rebase":
+                sync_res = _run_git(git_bin, ["pull", "--rebase", remote_name, target_branch], timeout=60, no_optional_locks=False)
+            else:
+                return False
+
+        if sync_res.returncode != 0:
+            err = (sync_res.stderr or sync_res.stdout).strip()
+            console.print(f"[bold red]✘ {action} gặp lỗi/xung đột:[/]\n{err}")
+            conf_res = _run_git(git_bin, ["diff", "--name-only", "--diff-filter=U"], timeout=10)
+            has_conflicts = bool(conf_res.returncode == 0 and conf_res.stdout.strip())
+            if has_conflicts:
+                console.print("[bold yellow]Các file đang bị trùng sửa (conflict):[/]")
+                for f in conf_res.stdout.splitlines():
+                    console.print(f"  - {f}")
+                abort_cmd = "git rebase --abort" if action == "rebase" else "git merge --abort"
+                cont_cmd = "git rebase --continue" if action == "rebase" else "git commit"
+                stash_block = (
+                    "\n\n• [bold white]Lấy lại code đã cất tạm (stash):[/]\n"
+                    "    [cyan]git stash list[/]  (xem ngăn tạm)  |  [cyan]git stash pop[/]  (lấy lại)"
+                    if stashed
+                    else ""
+                )
+                console.print(Panel(
+                    f"• [bold white]Cách 1 — Sửa conflict rồi chạy tiếp:[/]\n"
+                    f"    1. Mở file trên, chọn code giữ lại (xóa <<<<<<< / ======= / >>>>>>>) rồi lưu.\n"
+                    f"    2. Chạy: [cyan]git add .[/]  tiếp theo  [cyan]{cont_cmd}[/]\n\n"
+                    f"• [bold white]Cách 2 — Hoàn tác an toàn (KHÔNG mất code):[/]\n"
+                    f"    Chạy: [yellow]{abort_cmd}[/]  (quay về nguyên trạng trước lúc pull)\n\n"
+                    f"• [bold white]Cách 3 — Bỏ hẳn code máy để lấy y hệt GitHub (CẨN THẬN):[/]\n"
+                    f"    1. Chạy: [yellow]{abort_cmd}[/]  tiếp theo  [red]git reset --hard {merge_target}[/]\n"
+                    f"    2. [dim]Lưu ý: --hard sẽ XÓA SẠCH sửa đổi chưa commit; git reset thường chỉ rút khỏi hàng chờ.[/]"
+                    + stash_block,
+                    title="[bold yellow]Hướng Dẫn Xử Lý Conflict[/]",
+                    box=box.ROUNDED,
+                    border_style="yellow",
+                ))
+            git_dir = os.path.join(BASE_DIR, ".git")
+            in_progress = any(os.path.exists(os.path.join(git_dir, marker)) for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
+            if stashed:
+                if not has_conflicts and not in_progress:
+                    pop_res = _run_git(git_bin, ["stash", "pop"], timeout=30, no_optional_locks=False)
+                    if pop_res.returncode == 0:
+                        console.print("[green]✔ Đã tự động khôi phục các thay đổi cục bộ từ stash.[/]")
+                    else:
+                        console.print("[yellow]Lưu ý: thay đổi cục bộ của bạn vẫn an toàn trong 'git stash list'.[/]")
                 else:
                     console.print("[yellow]Lưu ý: thay đổi cục bộ của bạn vẫn an toàn trong 'git stash list'.[/]")
+            return False
+
+        if stashed:
+            pop_res = _run_git(git_bin, ["stash", "pop"], timeout=30, no_optional_locks=False)
+            if pop_res.returncode == 0:
+                console.print("[green]✔ Đã khôi phục các thay đổi cục bộ từ stash.[/]")
             else:
-                console.print("[yellow]Lưu ý: thay đổi cục bộ của bạn vẫn an toàn trong 'git stash list'.[/]")
-        return False
+                console.print(
+                    f"[yellow]⚠ Đã đồng bộ code remote nhưng git stash pop bị xung đột:[/]\n"
+                    f"{pop_res.stderr.strip() or pop_res.stdout.strip()}\n"
+                    f"[dim]Kiểm tra 'git status' để xử lý (stash vẫn được giữ lại).[/]"
+                )
 
-    if stashed:
-        pop_res = _run_git(git_bin, ["stash", "pop"], timeout=30)
-        if pop_res.returncode == 0:
-            console.print("[green]✔ Đã khôi phục các thay đổi cục bộ từ stash.[/]")
+        _refresh_ahead_behind(git_bin, status)
+        new_head = status["head_sha"]
+        if new_head and new_head != old_head:
+            last_log = _run_git(git_bin, ["log", "-1", "--format=%h · %an · %s"], timeout=5)
+            console.print(f"[bold green]✔ Đồng bộ thành công![/] Commit hiện tại: [cyan]{last_log.stdout.strip()}[/]")
+            diff_res = _run_git(git_bin, ["diff", "--stat", f"{old_head}..{new_head}"], timeout=15)
+            if diff_res.returncode == 0 and diff_res.stdout.strip():
+                console.print(f"[dim]{diff_res.stdout.strip()}[/]")
+            py_chk = _run_git(git_bin, ["diff", "--name-only", f"{old_head}..{new_head}"], timeout=10)
+            if any(line.strip().endswith(".py") for line in py_chk.stdout.splitlines()):
+                console.print("[yellow]ℹ Có file Python (.py) vừa được cập nhật — có thể khởi động lại CLI ('reload') để chạy bản mới nhất.[/]")
         else:
-            console.print(
-                f"[yellow]⚠ Đã đồng bộ code remote nhưng git stash pop bị xung đột:[/]\n"
-                f"{pop_res.stderr.strip() or pop_res.stdout.strip()}\n"
-                f"[dim]Kiểm tra 'git status' để xử lý (stash vẫn được giữ lại).[/]"
-            )
-
-    _refresh_ahead_behind(git_bin, status)
-    new_head = status["head_sha"]
-    if new_head and new_head != old_head:
-        last_log = _run_git(git_bin, ["log", "-1", "--format=%h · %an · %s"], timeout=5)
-        console.print(f"[bold green]✔ Đồng bộ thành công![/] Commit hiện tại: [cyan]{last_log.stdout.strip()}[/]")
-        diff_res = _run_git(git_bin, ["diff", "--stat", f"{old_head}..{new_head}"], timeout=15)
-        if diff_res.returncode == 0 and diff_res.stdout.strip():
-            console.print(f"[dim]{diff_res.stdout.strip()}[/]")
-        py_chk = _run_git(git_bin, ["diff", "--name-only", f"{old_head}..{new_head}"], timeout=10)
-        if any(line.strip().endswith(".py") for line in py_chk.stdout.splitlines()):
-            console.print("[yellow]ℹ Có file Python (.py) vừa được cập nhật — có thể khởi động lại CLI ('reload') để chạy bản mới nhất.[/]")
-    else:
-        console.print("[bold green]✔ Mã nguồn đã được đồng bộ với remote.[/]")
-    return True
+            console.print("[bold green]✔ Mã nguồn đã được đồng bộ với remote.[/]")
+        return True
 
 
 def check_remote_updates(
@@ -1466,19 +1599,23 @@ def snapshot_workspace_data_files(base_dir: Optional[str] = None) -> dict:
 
 
 def snapshot_git_pushable_changes(base_dir: Optional[str] = None) -> dict:
-    """Capture all non-ignored GitHub-pushable working tree changes via `git status --porcelain -uall`."""
+    """Capture all non-ignored GitHub-pushable working tree changes without locking .git/index."""
     root = os.path.abspath(base_dir or BASE_DIR)
     git_bin = _find_git_bin()
     if not git_bin or not os.path.isdir(os.path.join(root, ".git")):
         return {}
+    env = os.environ.copy()
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    cmd = [git_bin, "--no-optional-locks", "-C", root] + _git_filemode_prefix(root) + ["status", "--porcelain", "-uall"]
     try:
         res = subprocess.run(
-            [git_bin, "-C", root, "status", "--porcelain", "-uall"],
+            cmd,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=3,
+            timeout=8,
+            env=env,
         )
         if res.returncode != 0:
             return {}
@@ -1720,7 +1857,12 @@ class RemoteUpdateWatcher:
 
     def check_git_dirty_changes(self, suppress_paths: Optional[set] = None, repo_dir: Optional[str] = None) -> List[str]:
         """Detect newly modified/added/deleted non-ignored Git files ready to push."""
-        cur = snapshot_git_pushable_changes(repo_dir or BASE_DIR)
+        if not _GIT_WRITE_LOCK.acquire(blocking=False):
+            return []
+        try:
+            cur = snapshot_git_pushable_changes(repo_dir or BASE_DIR)
+        finally:
+            _GIT_WRITE_LOCK.release()
         suppress = suppress_paths or set()
         with self._lock:
             prev = self._last_git_dirty_sig
@@ -2287,7 +2429,12 @@ def _row_matches_model(row: dict, model: str, safe_tag: str) -> bool:
     """Return True if a CSV/JSONL row belongs to the given LLM model."""
     row_model = row.get("model")
     if row_model:
-        return row_model == model
+        rm_str = str(row_model)
+        if rm_str == model:
+            return True
+        if safe_tag and _safe_model_tag(rm_str) == safe_tag:
+            return True
+        return False
     name = row.get("binary") or row.get("sample") or ""
     return bool(safe_tag) and f"__{safe_tag}__" in name
 
@@ -2760,9 +2907,67 @@ def cmd_status():
                 f"[green]{e_cnt}[/]" if e_cnt else "[dim]0[/]",
             )
         console.print(Panel(m_tbl, title="[bold]Per-Model Progress Breakdown[/]", box=box.ROUNDED, border_style="dim"))
+
+    snapshots = _discover_report_snapshots()
+    if snapshots:
+        s_tbl = Table(box=box.SIMPLE, header_style="bold dim cyan", padding=(0, 1), expand=True)
+        s_tbl.add_column("STT", style="bold yellow", justify="center", width=4)
+        s_tbl.add_column("Snapshot", style="bold white", no_wrap=True)
+        s_tbl.add_column("LLM Models", style="cyan")
+        s_tbl.add_column("Branches", style="white", no_wrap=True)
+        s_tbl.add_column("Mẫu", justify="right", width=5)
+        s_tbl.add_column("Code .c", justify="right", width=7)
+        for idx, s in enumerate(snapshots, 1):
+            s_models = s.get("models") or []
+            s_methods = s.get("methods") or []
+            llm_models_dedup = {}
+            for m in s_models:
+                ms = str(m)
+                if ms == "MetaMe" or ms.startswith("gcc-"):
+                    continue
+                tag_k = _safe_model_tag(ms)
+                # Prefer canonical slash/colon model name over underscore tag when both appear
+                if tag_k not in llm_models_dedup or ("/" in ms or ":" in ms):
+                    llm_models_dedup[tag_k] = ms
+            is_cur_snap = any(
+                m == cur_model or (cur_tag and _safe_model_tag(str(m)) == cur_tag)
+                for m in s_models
+            )
+            tag_lbl = " [bold magenta](MATCH ACTIVE)[/]" if is_cur_snap else ""
+            b_tags = []
+            if "LLM" in s_methods:
+                b_tags.append("1a")
+            if "BINARY_LLM" in s_methods:
+                b_tags.append("1b")
+            elif is_cur_snap:
+                b_tags.append("[yellow]thiếu 1b[/]")
+            if "COMPILER_FLAG" in s_methods or "METAME" in s_methods:
+                b_tags.append("1c")
+            s_tbl.add_row(
+                str(idx),
+                f"{s['archive']}{tag_lbl}",
+                ", ".join(llm_models_dedup.values()) or "-",
+                " + ".join(b_tags) if b_tags else (", ".join(s_methods) or "-"),
+                str(s.get("rows_non_orig", 0)),
+                str(s.get("variants_count", 0)) if s.get("variants_count", 0) > 0 else "-",
+            )
+        console.print(Panel(
+            s_tbl,
+            title="[bold]Archive Snapshots Saved on Disk[/]",
+            box=box.ROUNDED,
+            border_style="dim",
+        ))
+
     sync_notes = []
     if not sync_diag["cur_var_files"]:
-        sync_notes.append(f"• [bold yellow]Model {cur_model}[/] chưa có biến thể 1a nào ➔ chạy [bold cyan]3a (generate)[/] để sinh.")
+        if cfg.get("engine") == "kaggle_gpu":
+            sync_notes.append(
+                f"• [bold yellow]Workspace hiện tại chưa có biến thể 1a cho {cur_model}[/] ➔ "
+                f"gõ [bold green]r (resume)[/] để kiểm tra & kéo Checkpoint từ Kaggle (nếu từng chạy), "
+                f"hoặc chạy [bold cyan]3a[/] / [bold cyan]3b[/]."
+            )
+        else:
+            sync_notes.append(f"• [bold yellow]Model {cur_model}[/] chưa có biến thể 1a nào ➔ chạy [bold cyan]3a (generate)[/] để sinh.")
     else:
         if sync_diag["missing_1a_stems"]:
             sync_notes.append(f"• [bold yellow]Data mới trong source/[/] chưa có 1a cho {cur_model}: [cyan]{', '.join(sync_diag['missing_1a_stems'])}[/] ➔ chạy [bold cyan]3a[/].")
@@ -2796,6 +3001,491 @@ def cmd_status():
         f"COMPILER_FLAG=[cyan]{n_comp_flag}[/] | METAME=[cyan]{n_metame}[/][/]"
     )
     console.print("[dim]Lệnh hữu ích: [bold cyan]flow[/] (sơ đồ & cơ chế paper) | [bold cyan]bm[/] (dữ liệu benchmark) | [bold cyan]inspect[/] (soi từng mẫu) | [bold cyan]report[/] (báo cáo) | [bold cyan]clean[/][/]\n")
+
+
+def _format_model_price(m: dict) -> str:
+    """Format per-token pricing into $/1M tokens for display."""
+    p_raw = m.get("prompt_price")
+    c_raw = m.get("completion_price")
+    if p_raw is None and c_raw is None:
+        return "-"
+    try:
+        p_val = float(p_raw) if p_raw is not None else -1.0
+        c_val = float(c_raw) if c_raw is not None else -1.0
+        if p_val == 0.0 and c_val == 0.0:
+            return "[bold green]FREE[/]"
+        if p_val < 0 or c_val < 0:
+            return "variable"
+        return f"${p_val * 1_000_000:.2f} / ${c_val * 1_000_000:.2f}"
+    except Exception:
+        return "-"
+
+
+def _render_model_list_table(models: list, title: str = "Models", show_pricing: bool = True):
+    """Display fetched/suggested models in a numbered Rich table."""
+    tbl = Table(title=title, box=box.ROUNDED)
+    tbl.add_column("#", style="bold cyan", justify="right", width=4)
+    tbl.add_column("Model ID", style="bold yellow")
+    tbl.add_column("Name", style="white")
+    tbl.add_column("Context", justify="right", style="cyan")
+    if show_pricing:
+        tbl.add_column("Price $/1M (In/Out)", justify="right", style="magenta")
+    for idx, m in enumerate(models, 1):
+        ctx = str(m.get("context_length") or "-")
+        row = [str(idx), str(m.get("id") or ""), str(m.get("name") or "")[:40], ctx]
+        if show_pricing:
+            row.append(_format_model_price(m))
+        tbl.add_row(*row)
+    console.print(tbl)
+
+
+def _format_model_meta_line(m: Optional[dict]) -> str:
+    """Summarize context length and pricing if model metadata is present."""
+    if not m:
+        return ""
+    parts = []
+    if m.get("context_length"):
+        parts.append(f"ctx={m['context_length']}")
+    price_str = _format_model_price(m)
+    if price_str and price_str != "-":
+        parts.append(f"price={price_str}")
+    return f" ([dim]{', '.join(parts)}[/])" if parts else ""
+
+
+def _prompt_commercial_model_selection(
+    provider: str,
+    api_key: str,
+    default_model: str,
+    offer_live_probe: bool = True,
+) -> Optional[str]:
+    """
+    Prompt for a Commercial API model with catalog lookup, interactive search,
+    existence validation, and optional live inference ping.
+    Returns selected model string, or None if cancelled.
+    """
+    from src.stage1_generator.llm_client import (
+        fetch_provider_models,
+        search_provider_models,
+        check_model_exists,
+        preflight_commercial_model,
+    )
+
+    cached_models = None
+    last_listed = []
+    console.print(
+        f"\n[dim]Mẹo: Nhập trực tiếp Model ID, hoặc gõ [bold cyan]list[/] / [bold cyan]search <từ khóa>[/] "
+        f"(vd: [yellow]search qwen[/], [yellow]search claude[/], [yellow]search free[/]) để tra cứu trên {provider.upper()}.[/]"
+    )
+
+    while True:
+        prompt_label = "Model Identifier ([dim]hoặc list / search <kw> / số # / back[/])"
+        raw_in = Prompt.ask(prompt_label, default=default_model).strip()
+        low = raw_in.lower()
+
+        if low in ["back", "b", "cancel"]:
+            return None
+
+        if low == "list" or low.startswith("search"):
+            query = "" if low == "list" else raw_in[6:].strip()
+            if cached_models is None:
+                with console.status(f"[bold cyan]Đang tải danh sách model từ {provider.upper()}...", spinner="dots"):
+                    cat = fetch_provider_models(provider, api_key=api_key)
+                if not cat.get("ok"):
+                    console.print(f"[bold red]✘ Không tải được danh sách model:[/] {cat.get('error')}")
+                    continue
+                cached_models = cat.get("models", [])
+                console.print(f"[green]✔ Đã tải {len(cached_models)} models từ {provider.upper()}.[/]")
+
+            last_listed = search_provider_models(cached_models, query=query, limit=25)
+            if not last_listed:
+                console.print(f"[yellow]Không tìm thấy model nào khớp '{query}'.[/]")
+                continue
+            title = f"{provider.upper()} Models" + (f" (filter: '{query}')" if query else " (top 25)")
+            _render_model_list_table(last_listed, title=title, show_pricing=(provider == "openrouter"))
+            console.print("[dim]Nhập số [bold cyan]#[/] để chọn từ bảng trên, hoặc nhập Model ID / search tiếp.[/]")
+            continue
+
+        if raw_in.isdigit() and last_listed:
+            idx = int(raw_in)
+            if 1 <= idx <= len(last_listed):
+                chosen_m = last_listed[idx - 1]["id"]
+                console.print(f"[cyan]Đã chọn từ bảng:[/] [bold yellow]{chosen_m}[/]")
+            else:
+                console.print(f"[red]Số # không hợp lệ (1..{len(last_listed)}).[/]")
+                continue
+        else:
+            chosen_m = raw_in
+
+        if not chosen_m:
+            console.print("[red]Tên model không được để trống.[/]")
+            continue
+
+        # Check existence in catalog (reuse cached_models if already fetched)
+        if cached_models is not None:
+            by_id = {m["id"]: m for m in cached_models}
+            if chosen_m in by_id:
+                chk = {"exists": True, "model_info": by_id[chosen_m], "suggestions": [], "total_models": len(cached_models), "error": ""}
+            else:
+                chk = {
+                    "exists": False,
+                    "model_info": None,
+                    "suggestions": search_provider_models(cached_models, chosen_m, limit=8),
+                    "total_models": len(cached_models),
+                    "error": f"Model '{chosen_m}' không tồn tại trong danh sách {len(cached_models)} model của {provider.upper()}.",
+                }
+        else:
+            with console.status(f"[bold cyan]Đang kiểm tra '{chosen_m}' trên {provider.upper()}...", spinner="dots"):
+                chk = check_model_exists(provider, chosen_m, api_key=api_key)
+
+        if chk.get("exists") is True:
+            console.print(f"[bold green]✔ Model hợp lệ trên {provider.upper()}:[/] [yellow]{chosen_m}[/]{_format_model_meta_line(chk.get('model_info'))}")
+        elif chk.get("exists") is False:
+            console.print(f"[bold red]✘ {chk.get('error')}[/]")
+            sugs = chk.get("suggestions") or []
+            if sugs:
+                last_listed = sugs
+                _render_model_list_table(sugs, title=f"Gợi ý model gần giống trên {provider.upper()}", show_pricing=(provider == "openrouter"))
+                console.print("[dim]Bạn có thể nhập số [bold cyan]#[/] ở bảng gợi ý, nhập tên khác, hoặc xác nhận giữ nguyên.[/]")
+            if not Confirm.ask(f"Model '{chosen_m}' chưa có trong catalog. Bạn vẫn muốn giữ tên này?", default=False):
+                continue
+        else:
+            console.print(f"[yellow]⚠ Không thể kiểm tra catalog online ({chk.get('error', 'unknown')}).[/]")
+
+        if offer_live_probe and api_key:
+            if Confirm.ask("Gửi 1 request test nhẹ để kiểm tra model + API key gọi được ngay?", default=True):
+                with console.status(f"[bold magenta]Đang gọi thử {provider.upper()} ({chosen_m})...", spinner="dots"):
+                    probe = preflight_commercial_model(provider, chosen_m, api_key, run_inference_probe=True)
+                if probe.get("ok"):
+                    console.print(
+                        f"[bold green]✔ Gọi thử thành công![/] Latency: [cyan]{probe.get('probe_latency')}s[/] | "
+                        f"Reply: [dim]{probe.get('probe_reply') or '(empty)'}[/]"
+                    )
+                else:
+                    console.print(f"[bold red]✘ Gọi thử thất bại:[/] {probe.get('error')}")
+                    if not Confirm.ask("Model/Key test chưa chạy được. Bạn vẫn muốn lưu cấu hình này?", default=False):
+                        continue
+
+        return chosen_m
+
+
+def _run_commercial_preflight_gate(cfg: dict, interactive: bool = True, allow_reconfigure: bool = True) -> bool:
+    """
+    Preflight check before Phase 1a/1b Commercial API execution.
+    Verifies API key, model existence in provider catalog, and live inference readiness.
+    """
+    from src.stage1_generator.llm_client import preflight_commercial_model
+
+    while True:
+        provider = cfg.get("api_provider", "openrouter")
+        model = cfg.get("model", "gpt-4o-mini")
+        api_key = cfg.get("api_key", "")
+
+        with console.status(
+            f"[bold magenta]Preflight check: đang kiểm tra '{model}' trên {provider.upper()} (catalog + live ping)...",
+            spinner="dots",
+        ):
+            res = preflight_commercial_model(provider, model, api_key, run_inference_probe=True)
+
+        if res.get("ok"):
+            cat_badge = "catalog=OK" if res.get("exists_in_catalog") is True else "catalog=skip"
+            console.print(
+                f"[bold green]✔ Preflight OK:[/] [cyan]{provider.upper()}[/] | [yellow]{model}[/] "
+                f"({cat_badge}, ping=[cyan]{res.get('probe_latency')}s[/]){_format_model_meta_line(res.get('model_info'))}"
+            )
+            return True
+
+        err_msg = res.get("error") or "Unknown error"
+        status_txt = f" (HTTP {res['http_status']})" if res.get("http_status") else ""
+        console.print(Panel(
+            f"[bold red]Preflight kiểm tra model thất bại![/]\n"
+            f"  • Provider : [cyan]{provider.upper()}[/]\n"
+            f"  • Model    : [yellow]{model}[/]\n"
+            f"  • Chi tiết : [red]{err_msg}{status_txt}[/]\n"
+            f"[dim]Đã dừng trước khi chạy batch để tránh lỗi hàng loạt / tốn thời gian.[/]",
+            title="[bold red]✘ Commercial API Preflight Failed[/]",
+            box=box.ROUNDED,
+            border_style="red",
+        ))
+        sugs = res.get("suggestions") or []
+        if res.get("exists_in_catalog") is False and sugs:
+            _render_model_list_table(sugs, title=f"Gợi ý model gần giống trên {provider.upper()}", show_pricing=(provider == "openrouter"))
+
+        if not interactive or not allow_reconfigure:
+            return False
+
+        action = Prompt.ask(
+            "Chọn hướng xử lý",
+            choices=["model", "key", "abort"],
+            default="model" if res.get("exists_in_catalog") is False else "abort",
+        )
+        if action == "abort":
+            return False
+        if action == "model":
+            new_model = _prompt_commercial_model_selection(
+                provider=provider,
+                api_key=api_key,
+                default_model=model,
+                offer_live_probe=False,
+            )
+            if not new_model:
+                return False
+            cfg["model"] = new_model
+            save_config(cfg)
+            continue
+        if action == "key":
+            new_key = Prompt.ask(f"Nhập {provider.upper()} API Key mới ([dim]'back' để hủy[/])", password=True).strip()
+            if not new_key or new_key.lower() in ["back", "b"]:
+                return False
+            cfg["api_key"] = new_key
+            save_config(cfg)
+            continue
+
+
+def _preflight_environment(
+    stage_name: str,
+    required_bins: Optional[List[tuple]] = None,
+    any_of_bins: Optional[List[tuple]] = None,
+    required_modules: Optional[List[tuple]] = None,
+    extra_checks: Optional[List[tuple]] = None,
+    wsl_hint: bool = False,
+) -> bool:
+    """
+    Verify required CLI binaries, Python modules, and custom environment checks before running a stage.
+    Each item in required_bins/required_modules is (name, install_hint).
+    Each item in any_of_bins is ([cand1, cand2, ...], label, install_hint).
+    Each item in extra_checks is (ok_bool, label, install_hint).
+    """
+    missing = []
+    for bin_name, hint in (required_bins or []):
+        if not shutil.which(bin_name):
+            missing.append((bin_name, "Binary / CLI", hint))
+
+    for cands, label, hint in (any_of_bins or []):
+        if not any(shutil.which(c) for c in cands):
+            missing.append((label, "Binary / CLI", hint))
+
+    for mod_name, hint in (required_modules or []):
+        if importlib.util.find_spec(mod_name) is None:
+            missing.append((mod_name, "Python Package", hint))
+
+    for ok_flag, label, hint in (extra_checks or []):
+        if not ok_flag:
+            missing.append((label, "Prerequisite", hint))
+
+    if not missing:
+        return True
+
+    tbl = Table(box=box.ROUNDED, header_style="bold red", expand=False)
+    tbl.add_column("Thành phần thiếu", style="bold yellow")
+    tbl.add_column("Loại", style="cyan")
+    tbl.add_column("Cách khắc phục", style="white")
+    for name, kind, hint in missing:
+        tbl.add_row(name, kind, hint)
+
+    console.print(Panel(
+        tbl,
+        title=f"[bold red]✘ Preflight Thất Bại — {stage_name}[/]",
+        subtitle="[dim]Đã dừng trước khi chạy để tránh lỗi hàng loạt / ghi đè trạng thái sai[/]",
+        box=box.ROUNDED,
+        border_style="red",
+    ))
+    if wsl_hint and os.name == "nt":
+        console.print("[yellow]💡 Lưu ý Windows:[/] Các công cụ Linux (gcc/objdump/r2/strace/metame) nên chạy bên trong [bold cyan]WSL (Ubuntu)[/] với `.venv`.")
+    return False
+
+
+def _looks_like_commercial_model(model_name: str) -> bool:
+    """Detect commercial API model identifiers that are invalid for Kaggle/Ollama."""
+    m = (model_name or "").strip().lower()
+    if not m:
+        return False
+    if "/" in m:
+        return True
+    return m.startswith(("gpt-", "claude-", "gemini-", "o1-", "o3-", "o4-"))
+
+
+def _preflight_kaggle_dispatch(cfg: dict, interactive: bool = True) -> bool:
+    """Validate Ollama-compatible model name, Kaggle CLI availability, and Kaggle API auth before packaging."""
+    model = str(cfg.get("model", "") or "").strip()
+    if not model:
+        console.print("[bold red]✘ Chưa cấu hình tên Ollama model cho Kaggle GPU.[/]")
+        return False
+
+    if _looks_like_commercial_model(model):
+        console.print(Panel(
+            f"[bold yellow]⚠ Model '{model}' có định dạng của Commercial API (OpenRouter/OpenAI/Anthropic/Gemini), "
+            f"không phải Ollama model tag (vd: `qwen2.5-coder:7b`).[/]\n"
+            f"Nếu đẩy lên Kaggle GPU, bước `ollama pull {model}` sẽ thất bại.",
+            title="[bold yellow]Cảnh Báo Sai Loại Model cho Kaggle GPU[/]",
+            box=box.ROUNDED,
+            border_style="yellow",
+        ))
+        if not interactive:
+            return False
+        if not Confirm.ask("Bạn vẫn muốn tiếp tục đẩy với tên model này?", default=False):
+            return False
+
+    k_cmd = get_kaggle_cmd()
+    if k_cmd == ["kaggle"] and not shutil.which("kaggle"):
+        console.print("[bold red]✘ Không tìm thấy Kaggle CLI (`kaggle`).[/] Hãy cài đặt: [cyan]pip install kaggle[/]")
+        return False
+
+    k_env = get_kaggle_env(cfg)
+    with console.status("[bold cyan]Preflight Kaggle: đang kiểm tra xác thực API & kết nối...", spinner="dots"):
+        try:
+            probe = subprocess.run(
+                k_cmd + ["kernels", "list", "--mine", "--page-size", "1"],
+                capture_output=True,
+                text=True,
+                env=k_env,
+                timeout=15,
+            )
+        except Exception as e:
+            probe = subprocess.CompletedProcess(k_cmd, 1, "", str(e))
+
+    if probe.returncode == 0:
+        console.print("[bold green]✔ Preflight Kaggle OK:[/] Xác thực API & kết nối thành công.")
+        return True
+
+    err_txt = (probe.stderr or probe.stdout or "Unknown Kaggle error").strip()
+    console.print(Panel(
+        f"[bold red]Không xác thực hoặc kết nối được tới Kaggle API![/]\n"
+        f"  • Chi tiết: [red]{err_txt[:240]}[/]\n"
+        f"[dim]Kiểm tra lại `kaggle.username` / `kaggle.key` bằng lệnh `config` (1) hoặc mạng internet.[/]",
+        title="[bold red]✘ Kaggle Preflight Failed[/]",
+        box=box.ROUNDED,
+        border_style="red",
+    ))
+    if not interactive:
+        return False
+    return Confirm.ask("Vẫn tiếp tục đóng gói (chỉ sync GitHub nếu push Kaggle lỗi)?", default=False)
+
+
+def _preflight_local_ollama(cfg: dict, ollama_url: str, interactive: bool = True) -> tuple:
+    """
+    Check local Ollama reachability and verify the configured model is pulled.
+    Returns (ok, resolved_url, note_str).
+    """
+    import requests as _req
+
+    cur_url = ollama_url
+    while True:
+        model = str(cfg.get("model", "qwen2.5-coder:7b") or "").strip()
+        try:
+            resp = _req.get(f"{cur_url}/api/tags", timeout=3)
+            if resp.status_code != 200:
+                raise RuntimeError(f"HTTP {resp.status_code}")
+            pulled = [str(m.get("name") or "") for m in (resp.json().get("models") or []) if m.get("name")]
+        except Exception as e:
+            console.print(f"[bold red]✘ Không kết nối được Ollama tại {cur_url}:[/] {e}")
+            if not interactive:
+                return False, cur_url, f"[red]Ollama unreachable ({cur_url})[/]"
+            new_url = Prompt.ask(
+                "Nhập Ollama URL khác để thử lại ([dim]'back' để hủy[/])",
+                default=cur_url,
+            ).strip()
+            if not new_url or new_url.lower() in ["back", "b", "0"]:
+                return False, cur_url, ""
+            if new_url != cur_url:
+                cur_url = new_url
+                cfg["ollama_url"] = cur_url
+                save_config(cfg)
+            continue
+
+        if not pulled or model in pulled or f"{model}:latest" in pulled:
+            if not pulled:
+                return True, cur_url, f"[yellow]Ollama reachable ({cur_url}, chưa có model nào được pull)[/]"
+            return True, cur_url, f"[green]Ollama reachable ({cur_url}) — model '{model}' sẵn sàng[/]"
+
+        console.print(Panel(
+            f"[bold yellow]Ollama tại {cur_url} đang chạy nhưng chưa có model '{model}'.[/]\n"
+            f"Models hiện có: [cyan]{', '.join(pulled[:10])}{' ...' if len(pulled) > 10 else ''}[/]",
+            title="[bold yellow]⚠ Model Chưa Có Trên Ollama[/]",
+            box=box.ROUNDED,
+            border_style="yellow",
+        ))
+        if not interactive:
+            return False, cur_url, f"[yellow]Thiếu model '{model}' trên Ollama[/]"
+
+        act = Prompt.ask("Chọn xử lý", choices=["switch", "pull", "abort"], default="switch")
+        if act == "abort":
+            return False, cur_url, ""
+        if act == "switch":
+            for i, pm in enumerate(pulled[:15], 1):
+                console.print(f"  [cyan]{i:>2}.[/] [yellow]{pm}[/]")
+            pick = Prompt.ask("Nhập số # hoặc tên model muốn dùng", default="1").strip()
+            chosen = pulled[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(pulled[:15]) else pick
+            if chosen:
+                cfg["model"] = chosen
+                save_config(cfg)
+                return True, cur_url, f"[green]Ollama reachable ({cur_url}) — switched to '{chosen}'[/]"
+        if act == "pull":
+            if shutil.which("ollama"):
+                subprocess.run(["ollama", "pull", model], check=False)
+                continue
+            console.print("[red]Không tìm thấy CLI `ollama` trên PATH để tự pull.[/]")
+            return False, cur_url, ""
+
+
+def cmd_check_models(query: Optional[str] = None):
+    """Inspect/search provider models, test current API model, and optionally switch default model."""
+    render_header()
+    cfg = load_config()
+    provider = cfg.get("api_provider", "openrouter")
+    model = cfg.get("model", "")
+    api_key = cfg.get("api_key", "")
+    is_tty = sys.stdin.isatty()
+
+    if query is not None:
+        from src.stage1_generator.llm_client import fetch_provider_models, search_provider_models, preflight_commercial_model
+        with console.status(f"[bold cyan]Đang tải danh sách model từ {provider.upper()}...", spinner="dots"):
+            cat = fetch_provider_models(provider, api_key=api_key)
+        if not cat.get("ok"):
+            console.print(f"[bold red]✘ Lỗi tải danh sách model:[/] {cat.get('error')}")
+            return
+        matched = search_provider_models(cat.get("models", []), query=query, limit=30)
+        if not matched:
+            console.print(f"[yellow]Không có model nào khớp '{query}' trên {provider.upper()}.[/]")
+            return
+        _render_model_list_table(matched, title=f"{provider.upper()} Models (query: '{query}')", show_pricing=(provider == "openrouter"))
+        if is_tty:
+            pick = Prompt.ask(
+                f"Nhập số [bold cyan]#[/] để đổi sang model đó (Enter để giữ [yellow]{model}[/])",
+                default="",
+            ).strip()
+            if pick.isdigit() and 1 <= int(pick) <= len(matched):
+                chosen_m = matched[int(pick) - 1]["id"]
+                if api_key and Confirm.ask(f"Gửi 1 request ping test thử '{chosen_m}'?", default=True):
+                    with console.status(f"[bold magenta]Đang gọi thử {provider.upper()} ({chosen_m})...", spinner="dots"):
+                        probe = preflight_commercial_model(provider, chosen_m, api_key, run_inference_probe=True)
+                    if probe.get("ok"):
+                        console.print(f"[bold green]✔ Gọi thử OK ({probe.get('probe_latency')}s):[/] {probe.get('probe_reply') or '(empty)'}")
+                    else:
+                        console.print(f"[bold red]✘ Gọi thử thất bại:[/] {probe.get('error')}")
+                        if not Confirm.ask("Vẫn lưu model này vào config.json?", default=False):
+                            return
+                cfg["engine"] = "commercial_api"
+                cfg["model"] = chosen_m
+                save_config(cfg)
+                console.print(f"[bold green]✔ Đã đổi model sang:[/] [bold yellow]{chosen_m}[/] ([dim]config.json[/])")
+        return
+
+    console.print(f"[bold cyan]Kiểm Tra Model Hiện Tại ({provider.upper()})[/]\n")
+    if cfg.get("engine") != "commercial_api":
+        console.print(f"[yellow]Engine hiện tại là '{cfg.get('engine')}' (Ollama/Kaggle). Vẫn kiểm tra model '{model}' trên provider '{provider.upper()}'...[/]")
+    ok_pre = _run_commercial_preflight_gate(cfg, interactive=False, allow_reconfigure=False)
+    if is_tty and Confirm.ask("\nBạn có muốn tra cứu / đổi model khác ngay không?", default=(not ok_pre)):
+        new_m = _prompt_commercial_model_selection(
+            provider=provider,
+            api_key=api_key,
+            default_model=model or "google/gemini-2.5-flash",
+            offer_live_probe=True,
+        )
+        if new_m:
+            cfg["engine"] = "commercial_api"
+            cfg["model"] = new_m
+            save_config(cfg)
+            console.print(f"[bold green]✔ Đã cập nhật model trong config.json:[/] [bold yellow]{new_m}[/]")
 
 
 def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
@@ -2879,15 +3569,6 @@ def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
             return
         cfg["api_provider"] = provider
 
-        default_models = {
-            "openrouter": "anthropic/claude-3.5-sonnet",
-            "openai": "gpt-4o-mini",
-            "anthropic": "claude-3-5-sonnet-20241022",
-            "gemini": "gemini-2.0-flash"
-        }
-        chosen_m = Prompt.ask("Model Identifier", default=default_models.get(provider, "gpt-4o-mini"))
-        cfg["model"] = chosen_m
-
         if has_api_key and cur_provider == provider:
             change_api = Confirm.ask(f"Đã có Key cho {provider.upper()}. Bạn có muốn nhập Key mới?", default=False)
         else:
@@ -2897,6 +3578,24 @@ def cmd_config(username: Optional[str] = None, key: Optional[str] = None):
             api_token = Prompt.ask(f"Nhập {provider.upper()} API Key", password=True)
             if api_token and api_token.lower() not in ["back", "b"]:
                 cfg["api_key"] = api_token.strip()
+
+        default_models = {
+            "openrouter": "anthropic/claude-3.5-sonnet",
+            "openai": "gpt-4o-mini",
+            "anthropic": "claude-3-5-sonnet-20241022",
+            "gemini": "gemini-2.0-flash"
+        }
+        cur_default_m = cur_model if (cur_engine == "commercial_api" and cur_provider == provider and cur_model) else default_models.get(provider, "gpt-4o-mini")
+        chosen_m = _prompt_commercial_model_selection(
+            provider=provider,
+            api_key=cfg.get("api_key", ""),
+            default_model=cur_default_m,
+            offer_live_probe=True,
+        )
+        if not chosen_m:
+            console.print("[yellow]Đã hủy cấu hình model.[/]")
+            return
+        cfg["model"] = chosen_m
 
     cur_prof = cfg.get("prompt_profile", "codegenome")
     prof_choice = Prompt.ask(
@@ -3332,8 +4031,12 @@ def cmd_generate(
         # Dispatch to Engine
         engine = cfg.get("engine", "kaggle_gpu")
 
+    missing_src = [sf for sf in selected_files if not os.path.isfile(os.path.join(SOURCE_DIR, sf))]
+    if missing_src:
+        console.print(f"[bold red]✘ Thiếu file benchmark trong {SOURCE_DIR}:[/] {', '.join(missing_src)}")
+        return False
+
     if engine == "kaggle_gpu":
-        update_pipeline_state("1a", "in_progress", flow="run_all" if from_run_all else "generate")
         latest_sources = {}
         for f in sorted(glob.glob(os.path.join(SOURCE_DIR, "*.c"))):
             with open(f, "r", encoding="utf-8") as sf:
@@ -3367,13 +4070,12 @@ def cmd_generate(
         )
         if ok:
             update_pipeline_state("1a", "done")
-        else:
+        elif load_pending_job():
             update_pipeline_state("1a", "awaiting_pull")
         return ok
 
     else:
         # Commercial API Engine
-        update_pipeline_state("1a", "in_progress", flow="run_all" if from_run_all else "generate")
         provider = cfg.get("api_provider", "openrouter")
         model = cfg.get("model", "gpt-4o-mini")
         api_key = cfg.get("api_key", "")
@@ -3387,22 +4089,50 @@ def cmd_generate(
             save_config(cfg)
             api_key = cfg["api_key"]
 
+        while True:
+            if not _run_commercial_preflight_gate(cfg, interactive=True, allow_reconfigure=True):
+                return False
+
+            provider = cfg.get("api_provider", provider)
+            model = cfg.get("model", model)
+            api_key = cfg.get("api_key", api_key)
+
+            summary_panel = (
+                f"[bold magenta]Engine:[/] Local Commercial API\n"
+                f"[bold magenta]Provider:[/] [yellow]{provider.upper()}[/] | [bold magenta]Model:[/] [bold yellow]{model}[/]\n"
+                f"[bold magenta]Prompt Profiles:[/] [cyan]{', '.join(selected_profiles)}[/]\n"
+                f"[bold magenta]Targets:[/] {', '.join(selected_files)}\n"
+                f"[bold magenta]Focuses:[/] {selected_focuses} | [bold magenta]Seeds:[/] {seeds}\n"
+                f"[bold magenta]Total Variants to Generate:[/] [bold green]{total_tasks}[/]\n"
+                f"[dim]Output Destination: {VARIANTS_DIR}/[/]"
+            )
+            console.print(Panel(summary_panel, title="[bold magenta]Commercial API Generation Plan[/]", box=box.ROUNDED))
+
+            if resume_pending:
+                break
+            act_1a = Prompt.ask(
+                "Proceed with API code generation? ([green]y[/]=chạy, [yellow]m[/]=đổi model, [red]n[/]=hủy)",
+                choices=["y", "yes", "m", "model", "n", "no"],
+                default="y",
+            ).strip().lower()
+            if act_1a in ("y", "yes"):
+                break
+            if act_1a in ("n", "no"):
+                console.print("[yellow]Cancelled.[/]")
+                return False
+            picked_m = _prompt_commercial_model_selection(
+                provider=provider,
+                api_key=api_key,
+                default_model=model,
+                offer_live_probe=False,
+            )
+            if picked_m:
+                cfg["model"] = picked_m
+                save_config(cfg)
+
+        update_pipeline_state("1a", "in_progress", flow="run_all" if from_run_all else "generate")
+
         from src.stage1_generator.llm_client import generate_variant_commercial, save_variant
-
-        summary_panel = (
-            f"[bold magenta]Engine:[/] Local Commercial API\n"
-            f"[bold magenta]Provider:[/] [yellow]{provider.upper()}[/] | [bold magenta]Model:[/] [bold yellow]{model}[/]\n"
-            f"[bold magenta]Prompt Profiles:[/] [cyan]{', '.join(selected_profiles)}[/]\n"
-            f"[bold magenta]Targets:[/] {', '.join(selected_files)}\n"
-            f"[bold magenta]Focuses:[/] {selected_focuses} | [bold magenta]Seeds:[/] {seeds}\n"
-            f"[bold magenta]Total Variants to Generate:[/] [bold green]{total_tasks}[/]\n"
-            f"[dim]Output Destination: {VARIANTS_DIR}/[/]"
-        )
-        console.print(Panel(summary_panel, title="[bold magenta]Commercial API Generation Plan[/]", box=box.ROUNDED))
-
-        if not resume_pending and not Confirm.ask("Proceed with API code generation?", default=True):
-            console.print("[yellow]Cancelled.[/]")
-            return False
 
         # Build task list & detect already-generated files on disk for safe API resume
         safe_model = model.replace(":", "-").replace("/", "_")
@@ -3470,7 +4200,8 @@ def cmd_generate(
                         s_flag = "OK" if res.get("sanity_ok", True) else f"WARN({','.join(res.get('sanity_warnings', []))[:18]})"
                         results_list.append((src_name, prof, foc, sd, "OK", s_flag, res["duration_seconds"], os.path.basename(saved_path) if saved_path else ""))
                     else:
-                        results_list.append((src_name, prof, foc, sd, f"ERROR: {res.get('error', '')[:25]}", "-", res.get("duration_seconds", 0), ""))
+                        err_short = str(res.get("error", "") or "").replace("\n", " ")[:60]
+                        results_list.append((src_name, prof, foc, sd, f"ERROR: {err_short}", "-", res.get("duration_seconds", 0), ""))
                     progress.advance(gen_task)
         except (KeyboardInterrupt, EOFError):
             pending_api_1a["status"] = "interrupted"
@@ -3604,6 +4335,11 @@ def _dispatch_kaggle_notebook_job(
         cfg["kaggle"]["key"] = k_key
         save_config(cfg)
         get_kaggle_env(cfg)
+
+    if not _preflight_kaggle_dispatch(cfg, interactive=True):
+        return False
+
+    update_pipeline_state("1b" if job_mode == "binary_llm" else "1a", "in_progress", flow=pipeline_mode)
 
     ckpt_ds, ds_ok = ensure_checkpoint_dataset(cfg)
     kernel_id = sync_kernel_metadata(cfg, extra_dataset_sources=[ckpt_ds] if ds_ok else None)
@@ -3775,16 +4511,23 @@ def _choose_and_pull_checkpoint(cfg: dict, pending: Optional[dict] = None) -> bo
 
     options = []
 
+    def _fmt_ckpt_mode(mode_val: str) -> str:
+        if mode_val == "binary_llm":
+            return "[bold magenta]1b · Binary ASM[/]"
+        if mode_val == "source_gen":
+            return "[bold cyan]1a · Source C[/]"
+        return f"[white]{mode_val}[/]"
+
     ds_model = (d.get("job_summary") or {}).get("model") or "?"
     ds_mode = d.get("mode") or (d.get("job_summary") or {}).get("mode") or "source_gen"
-    ds_sig = d.get("run_signature") or "-"
+    ds_sig = (d.get("run_signature") or "-")[:10]
     ds_match_txt = ""
     if d.get("matches_pending") is True:
         ds_match_txt = " [green](khớp phiên chờ)[/]"
     elif d.get("matches_pending") is False:
         ds_match_txt = " [yellow](khác signature chờ)[/]"
     if d.get("has_checkpoint"):
-        unit_lbl = "items" if ds_mode == "binary_llm" else "variants"
+        unit_lbl = "mẫu bin" if ds_mode == "binary_llm" else "biến thể .c"
         ds_prog = f"{d.get('completed_count', 0)}/{d.get('total_tasks') or '?'} {unit_lbl}"
         if d.get("reason"):
             ds_prog += f" ({d['reason']})"
@@ -3796,18 +4539,20 @@ def _choose_and_pull_checkpoint(cfg: dict, pending: Optional[dict] = None) -> bo
         str(len(options)),
         f"Kaggle Dataset ({d.get('dataset_id')})",
         ds_prog,
-        f"[{ds_mode}] sig={ds_sig} | {ds_model}{ds_match_txt}",
+        f"{_fmt_ckpt_mode(ds_mode)} | {ds_model} | sig={ds_sig}{ds_match_txt}",
         str(d.get("updated_at") or "-")[:19],
         ds_note,
     )
 
     k_note = "★ MỚI NHẤT / KHUYẾN NGHỊ" if rec == "kernel" else ("Đã hoàn tất" if k.get("is_complete") else "Chưa hoàn tất")
+    k_sig = ((pending or {}).get("run_signature") or "-")[:10]
+    k_mode_lbl = _fmt_ckpt_mode(exp_mode) if pending else "[dim]Lần chạy gần nhất[/]"
     options.append(("kernel", k.get("kernel_id")))
     tbl.add_row(
         str(len(options)),
         f"Kaggle Kernel Output ({k.get('kernel_id')})",
         f"[bold green]{k.get('status')}[/]" if k.get("is_complete") else f"[yellow]{k.get('status')}[/]",
-        f"[{exp_mode}] sig={(pending or {}).get('run_signature') or '-'} | {(pending or {}).get('model') or cfg.get('model')}",
+        f"{k_mode_lbl} | {(pending or {}).get('model') or cfg.get('model')} | sig={k_sig}",
         (pending or {}).get("pushed_at", "-")[:19],
         k_note,
     )
@@ -3824,14 +4569,14 @@ def _choose_and_pull_checkpoint(cfg: dict, pending: Optional[dict] = None) -> bo
         )
 
     loc_model = (loc.get("job_summary") or {}).get("model") or "-"
-    loc_sig = loc.get("run_signature") or "-"
+    loc_sig = (loc.get("run_signature") or "-")[:10]
     loc_mode = loc.get("mode") or exp_mode
     options.append(("local", VARIANTS_DIR))
     tbl.add_row(
         str(len(options)),
         "Bản Local hiện tại (variants/ & binaries/)",
         f"{loc.get('c_count', 0)} .c | {loc.get('binllm_count', 0)} binllm",
-        f"[{loc_mode}] sig={loc_sig} | {loc_model}",
+        f"{_fmt_ckpt_mode(loc_mode)} | {loc_model} | sig={loc_sig}",
         str(loc.get("updated_at") or "-")[:19],
         "★ DÙNG BẢN LOCAL" if rec == "local" else "Không tải thêm",
     )
@@ -4101,6 +4846,12 @@ def _discover_report_snapshots() -> List[dict]:
             methods = sorted({str(r.get("type")) for r in non_o if r.get("type")})
             sources = sorted({str(r.get("source")) for r in non_o if r.get("source")})
             rows_non_orig = len(non_o)
+        snap_var_dir = os.path.join(sdir, "variants")
+        variants_count = (
+            len(glob.glob(os.path.join(snap_var_dir, "**", "*.c"), recursive=True))
+            if os.path.isdir(snap_var_dir)
+            else 0
+        )
         snapshots.append({
             "archive": entry,
             "path": sdir,
@@ -4109,10 +4860,31 @@ def _discover_report_snapshots() -> List[dict]:
             "methods": methods,
             "sources": sources,
             "rows_non_orig": rows_non_orig if rows_non_orig is not None else 0,
+            "variants_count": variants_count,
             "mtime": os.path.getmtime(sdir),
         })
     snapshots.sort(key=lambda s: (s["mtime"], s["archive"]), reverse=True)
     return snapshots
+
+
+def _archive_variants_to_snapshot(date_res_dir: str) -> int:
+    """Copy active .c variants and metadata.jsonl into results/<snapshot>/variants/ for self-contained inspection."""
+    if not os.path.isdir(VARIANTS_DIR) or not os.path.isdir(date_res_dir):
+        return 0
+    dest_root = os.path.join(date_res_dir, "variants")
+    copied = 0
+    for r_root, _, files in os.walk(VARIANTS_DIR):
+        for fn in files:
+            if not fn.endswith(".c") and fn != "metadata.jsonl":
+                continue
+            src_p = os.path.join(r_root, fn)
+            rel = os.path.relpath(src_p, VARIANTS_DIR)
+            dst_p = os.path.join(dest_root, rel)
+            os.makedirs(os.path.dirname(dst_p), exist_ok=True)
+            shutil.copy2(src_p, dst_p)
+            if fn.endswith(".c"):
+                copied += 1
+    return copied
 
 
 def _reset_active_workspace() -> int:
@@ -4227,11 +4999,14 @@ def cmd_resume(allow_pipeline_continue: bool = True) -> bool:
 
     def _run_from_stage(start_stage: int, strace_only: bool = False):
         if start_stage <= 2:
-            cmd_validate(auto_confirm=True)
+            if not cmd_validate(auto_confirm=True):
+                return
         if start_stage <= 3:
-            cmd_analyze(auto_confirm=True, strace_only=(strace_only and start_stage == 3))
+            if not cmd_analyze(auto_confirm=True, strace_only=(strace_only and start_stage == 3)):
+                return
         if start_stage <= 4:
-            cmd_evaluate(auto_confirm=True)
+            if not cmd_evaluate(auto_confirm=True):
+                return
         cmd_status()
 
     # Case 1: Active Kaggle Job (Phase 1a or Phase 1b)
@@ -4370,12 +5145,12 @@ def cmd_baselines(
     target_mode: str = "paper_core",
     target_files: Optional[List[str]] = None,
     skip_incomplete_guard: bool = False,
-):
+) -> bool:
     """Generate non-LLM traditional baselines (Compiler Flags -O0/-O1/-O3/-Os/-O2-noinline + MetaMe)."""
     render_header()
     if not auto_confirm and not skip_incomplete_guard:
         if _guard_incomplete_run_before_start("Phase 1c (baselines)", interactive=True) != "proceed":
-            return
+            return False
     from src.stage1_generator.traditional_baselines import (
         generate_traditional_baselines, is_metame_available, COMPILER_PRESETS
     )
@@ -4383,7 +5158,14 @@ def cmd_baselines(
     benchmarks = _get_benchmark_sources()
     if not benchmarks:
         console.print(f"[bold red]✘ No standalone C benchmark files found in {SOURCE_DIR}![/]")
-        return
+        return False
+
+    if not _preflight_environment(
+        stage_name="Phase 1c (baselines)",
+        required_bins=[("gcc", "Cài GCC (vd: sudo apt install build-essential trong WSL/Linux)")],
+        wsl_hint=True,
+    ):
+        return False
 
     if target_files:
         selected_files = list(target_files)
@@ -4400,7 +5182,7 @@ def cmd_baselines(
             show_orig_col=True,
         )
         if not picked:
-            return
+            return False
         selected_files = [bm["file"] for bm in picked]
 
     metame_ok = is_metame_available()
@@ -4424,7 +5206,7 @@ def cmd_baselines(
     ))
 
     if not auto_confirm and not Confirm.ask("Generate traditional baselines now?", default=True):
-        return
+        return False
 
     update_pipeline_state("1c", "in_progress")
     with console.status("[bold green]Building non-LLM traditional baselines...", spinner="dots"):
@@ -4439,8 +5221,13 @@ def cmd_baselines(
         )
 
     ok_cnt = sum(1 for r in recs if r["status"] == "ok")
+    if ok_cnt == 0:
+        update_pipeline_state("1c", "interrupted", note="0 baseline binaries built")
+        console.print("[bold red]✘ Không biên dịch được baseline nào (0 ok). Kiểm tra lại GCC / thư viện liên kết (-lssl, -lmicrohttpd).[/]\n")
+        return False
     update_pipeline_state("1c", "done")
     console.print(f"\n[bold green]✔ Traditional baselines complete:[/] [cyan]{ok_cnt}/{len(recs)}[/] binaries built in [cyan]{BINARIES_DIR}/[/]\n")
+    return True
 
 
 def _print_binllm_audit_table(stats: list):
@@ -4605,49 +5392,89 @@ def cmd_binary_llm(
             rows = _read_jsonl_rows(os.path.join(RESULTS_DIR, "binary_llm_patches.jsonl"))
             if rows:
                 _print_binllm_audit_table(rows)
-        else:
+        elif load_pending_job():
             update_pipeline_state("1b", "awaiting_pull")
         return ok
 
-    # Local Ollama / Commercial API Path
+    # Local Ollama / Commercial API Path — verify binary tooling first
+    from src.stage1_generator.binary_llm_mutator import _find_keystone_python
+    missing_orig = [
+        t for t in targets
+        if not os.path.exists(os.path.join(BINARIES_DIR, f"{t}__ORIGINAL"))
+        and not os.path.exists(os.path.join(BINARIES_DIR, f"{t}__ORIGINAL.exe"))
+    ]
+    req_bins_1b = [("objdump", "Cài binutils (sudo apt install binutils trong WSL/Linux)")]
+    if missing_orig:
+        req_bins_1b.append(("gcc", "Cài GCC để biên dịch *_ORIGINAL (sudo apt install build-essential)"))
+    has_asm_engine = bool(_find_keystone_python() or shutil.which("rasm2"))
+    if not _preflight_environment(
+        stage_name="Phase 1b (bin-llm local)",
+        required_bins=req_bins_1b,
+        extra_checks=[(has_asm_engine, "keystone-engine hoặc rasm2", "pip install keystone-engine (hoặc cài radare2 để có rasm2)")],
+        wsl_hint=True,
+    ):
+        return False
+
     llm_note = ""
     if engine == "kaggle_gpu" and not resume_pending:
-        import requests as _req
-        try:
-            _req.get(f"{ollama_url}/api/tags", timeout=2)
-            llm_note = f"[green]Ollama reachable ({ollama_url})[/]"
-        except Exception:
-            llm_note = f"[yellow]Ollama unreachable tại {ollama_url}[/]"
-            if not auto_confirm:
-                console.print(f"[yellow]⚠ Không kết nối được Ollama tại {ollama_url}.[/]")
-                new_url = Prompt.ask("Nhập Ollama URL khác (hoặc Enter giữ nguyên, 'back' để hủy)", default=ollama_url).strip()
-                if new_url.lower() in ["back", "b"]:
-                    return False
-                if new_url != ollama_url:
-                    ollama_url = new_url
-                    cfg["ollama_url"] = ollama_url
-                    save_config(cfg)
-    elif engine == "commercial_api" and not cfg.get("api_key"):
-        console.print(f"[bold red]✘ {cfg.get('api_provider', '').upper()} API Key is missing![/]")
+        ok_ol, ollama_url, llm_note = _preflight_local_ollama(cfg, ollama_url, interactive=(not auto_confirm))
+        if not ok_ol:
+            return False
+        model = cfg.get("model", model)
+    elif engine == "commercial_api":
+        if not cfg.get("api_key"):
+            console.print(f"[bold red]✘ {cfg.get('api_provider', '').upper()} API Key is missing![/]")
+            if auto_confirm:
+                return False
+            key_in = Prompt.ask(f"Enter {cfg.get('api_provider', '').upper()} API Key ([dim]'back' to cancel[/])", password=True)
+            if key_in.lower() in ["back", "b"]:
+                return False
+            cfg["api_key"] = key_in.strip()
+            save_config(cfg)
+        if not _run_commercial_preflight_gate(cfg, interactive=(not auto_confirm), allow_reconfigure=(not auto_confirm)):
+            return False
+        model = cfg.get("model", model)
+        llm_note = f"[green]Preflight OK ({cfg.get('api_provider', 'openrouter').upper()})[/]"
+
+    while True:
+        console.print(Panel(
+            f"[bold cyan]Phase 1b: Binary-Level LLM Mutation (Local/API + Incremental Checkpoint)[/]\n"
+            f"Pipeline: [white]ELF -O2 -> objdump -> LLM function patches -> Keystone/rasm2 -> Test + Rollback[/]\n"
+            f"Engine: [yellow]{engine}[/] | Model: [bold yellow]{model}[/]"
+            + (f"\nLLM Endpoint: {llm_note}" if llm_note else "") + "\n"
+            f"Targets ([cyan]{len(targets)}[/]): [cyan]{', '.join(targets)}[/] ([yellow]{binllm_n} candidates/file[/], rollback if 0 patches)",
+            box=box.ROUNDED
+        ))
+
         if auto_confirm:
-            return False
-        key_in = Prompt.ask(f"Enter {cfg.get('api_provider', '').upper()} API Key ([dim]'back' to cancel[/])", password=True)
-        if key_in.lower() in ["back", "b"]:
-            return False
-        cfg["api_key"] = key_in.strip()
-        save_config(cfg)
-
-    console.print(Panel(
-        f"[bold cyan]Phase 1b: Binary-Level LLM Mutation (Local/API + Incremental Checkpoint)[/]\n"
-        f"Pipeline: [white]ELF -O2 -> objdump -> LLM function patches -> Keystone/rasm2 -> Test + Rollback[/]\n"
-        f"Engine: [yellow]{engine}[/] | Model: [bold yellow]{model}[/]"
-        + (f"\nLLM Endpoint: {llm_note}" if llm_note else "") + "\n"
-        f"Targets ([cyan]{len(targets)}[/]): [cyan]{', '.join(targets)}[/] ([yellow]{binllm_n} candidates/file[/], rollback if 0 patches)",
-        box=box.ROUNDED
-    ))
-
-    if not auto_confirm and not Confirm.ask("Run exploratory binary-level LLM mutation now?", default=True):
-        return False
+            break
+        if engine == "commercial_api":
+            act_1b = Prompt.ask(
+                "Run exploratory binary-level LLM mutation now? ([green]y[/]=chạy, [yellow]m[/]=đổi model, [red]n[/]=hủy)",
+                choices=["y", "yes", "m", "model", "n", "no"],
+                default="y",
+            ).strip().lower()
+            if act_1b in ("y", "yes"):
+                break
+            if act_1b in ("n", "no"):
+                return False
+            picked_m = _prompt_commercial_model_selection(
+                provider=cfg.get("api_provider", "openrouter"),
+                api_key=cfg.get("api_key", ""),
+                default_model=model,
+                offer_live_probe=False,
+            )
+            if picked_m:
+                cfg["model"] = picked_m
+                save_config(cfg)
+                if not _run_commercial_preflight_gate(cfg, interactive=True, allow_reconfigure=True):
+                    return False
+                model = cfg.get("model", model)
+                llm_note = f"[green]Preflight OK ({cfg.get('api_provider', 'openrouter').upper()})[/]"
+        else:
+            if not Confirm.ask("Run exploratory binary-level LLM mutation now?", default=True):
+                return False
+            break
 
     # Ensure ORIGINAL binaries exist
     missing = [
@@ -4737,7 +5564,7 @@ def _badge_c(val: str) -> str:
     return f"[bold red]✘ {v}[/]"
 
 
-def cmd_validate(auto_confirm: bool = False):
+def cmd_validate(auto_confirm: bool = False) -> bool:
     """Run GCC -O2 compilation, Functional Equivalence Tests, and per-sample 5-step Phase 2 Checklist."""
     render_header()
     from src.stage2_validator.compiler import compile_all
@@ -4767,13 +5594,24 @@ def cmd_validate(auto_confirm: bool = False):
         box=box.ROUNDED
     ))
 
+    if n_src == 0 and n_var == 0 and n_bin_existing == 0:
+        console.print("[bold red]✘ Không tìm thấy file nguồn .c hay binary nào để validate.[/]")
+        return False
+
+    if (n_src > 0 or n_var > 0) and not _preflight_environment(
+        stage_name="Stage 2 (validate)",
+        required_bins=[("gcc", "Cài GCC (vd: sudo apt install build-essential trong WSL/Linux)")],
+        wsl_hint=True,
+    ):
+        return False
+
     if n_var == 0 and n_bin_existing == 0 and not auto_confirm:
         if Confirm.ask("No LLM variants or baseline binaries yet. Generate traditional baselines (Compiler Flags + MetaMe) first?", default=True):
             cmd_baselines(auto_confirm=True)
 
     if not auto_confirm and not Confirm.ask("Execute compilation, tests, and Phase 2 checklist now? ([dim]'n' to cancel[/])", default=True):
         console.print("[yellow]Validation cancelled.[/]")
-        return
+        return False
 
     update_pipeline_state("2", "in_progress")
     with console.status("[bold green]Compiling baseline and variants with GCC -O2...", spinner="dots"):
@@ -4843,25 +5681,57 @@ def cmd_validate(auto_confirm: bool = False):
         f"[bold green]Checklist Gate:[/] [bold green]{retained_cnt} RETAIN[/] "
         f"([yellow]{noop_cnt} identical-to-base[/]), [bold red]{dropped_cnt} DROP[/]"
     )
+    if not checklist and ok_comp == 0:
+        update_pipeline_state("2", "interrupted", note="0 binaries compiled/validated")
+        console.print("[bold red]✘ Không có binary nào vượt qua biên dịch/checklist Stage 2.[/]\n")
+        return False
     update_pipeline_state("2", "done")
     console.print(f"[dim]Saved -> {os.path.join(RESULTS_DIR, 'phase2_checklist.csv')}[/]")
     console.print("[dim]Next Step: Run [bold yellow]5 (analyze)[/] to extract Radare2 metrics and strace.[/]\n")
+    return True
 
 
-def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False):
+def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False) -> bool:
     """Run Radare2 and strace analysis (supports strace_only resume when metrics.csv already exists)."""
     render_header()
-    from src.stage3_analyzer.metrics_r2 import analyze_all_binaries
-    from src.stage3_analyzer.tracer_strace import trace_all_binaries
-
     from src.stage2_validator.tester import filter_binaries_by_phase2
+
     bins = get_all_binary_files()
     if not bins:
         console.print(f"[bold red]✘ No compiled binaries found in {BINARIES_DIR}. Run Stage 2 (validate) or baselines first![/]")
-        return
+        return False
 
     bin_pairs = [(os.path.basename(b), b) for b in bins]
     retained_bins, excluded_bins = filter_binaries_by_phase2(bin_pairs, RESULTS_DIR)
+    if not retained_bins:
+        console.print(
+            f"[bold red]✘ Không có binary nào đạt Phase 2 Gate (RETAIN) để phân tích![/] "
+            f"(Tổng {len(bins)} binary trên đĩa, {len(excluded_bins)} bị DROP). Hãy chạy Stage 2 (validate) hoặc kiểm tra lại biến thể."
+        )
+        return False
+
+    has_orig_bin = any("__ORIGINAL" in name for name, _ in retained_bins)
+    if not has_orig_bin:
+        console.print("[bold yellow]⚠ Cảnh báo: Không thấy binary *__ORIGINAL trong nhóm RETAIN — các chỉ số delta/cosine so với gốc có thể bị thiếu.[/]")
+
+    any_bins_s3 = [(['r2', 'radare2'], 'r2 / radare2', 'Cài radare2 (sudo apt install radare2)')] if not strace_only else []
+    req_mods_s3 = [('r2pipe', 'pip install r2pipe')] if not strace_only else []
+    req_bins_s3 = [('strace', 'Cài strace (sudo apt install strace trong WSL/Linux)')]
+    if not _preflight_environment(
+        stage_name="Stage 3 (analyze)",
+        required_bins=req_bins_s3,
+        any_of_bins=any_bins_s3,
+        required_modules=req_mods_s3,
+        wsl_hint=True,
+    ):
+        return False
+
+    if not shutil.which("gcc"):
+        console.print("[yellow]⚠ Không thấy `gcc` trên PATH: Stage 3b sẽ bỏ qua lọc nhiễu loader `empty.c` (Loader% = 0).[/]")
+
+    from src.stage3_analyzer.metrics_r2 import analyze_all_binaries
+    from src.stage3_analyzer.tracer_strace import trace_all_binaries
+
     mode_lbl = "strace-only resume (metrics.csv đã có)" if strace_only else "Radare2 + strace"
     console.print(Panel(
         f"[bold cyan]Stage 3: Static & Dynamic Metric Extraction ({mode_lbl})[/]\n"
@@ -4875,7 +5745,7 @@ def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False):
 
     if not auto_confirm and not Confirm.ask("Execute metric extraction now? ([dim]'n' to cancel[/])", default=True):
         console.print("[yellow]Analysis cancelled.[/]")
-        return
+        return False
 
     update_pipeline_state("3", "in_progress")
     meta_path = os.path.join(VARIANTS_DIR, "metadata.jsonl")
@@ -4972,9 +5842,15 @@ def cmd_analyze(auto_confirm: bool = False, strace_only: bool = False):
         from src.paper_guide import get_analyze_legend_sections, render_legend_sections
         render_legend_sections(console, "CHÚ THÍCH CHỈ SỐ RADARE2 & STRACE (STAGE 3)", get_analyze_legend_sections())
 
+    if not r2_rows and not strace_rows:
+        update_pipeline_state("3", "interrupted", note="Stage 3 produced no metrics/traces")
+        console.print("[bold red]✘ Stage 3 không thu được dữ liệu Radare2 hay strace.[/]\n")
+        return False
+
     update_pipeline_state("3", "done")
     console.print(f"\n[bold green]✔ Analysis stage finished![/] Saved -> [cyan]{RESULTS_DIR}/metrics.csv[/] & [cyan]{RESULTS_DIR}/syscall_traces.csv[/]")
     console.print("[dim]Next Step: Run [bold yellow]6 (evaluate)[/] to compute divergence, charts & YARA report.[/]\n")
+    return True
 
 
 def _eval_binary_set(eval_csv_path: str) -> set:
@@ -5093,9 +5969,20 @@ def _resolve_evaluate_snapshot_dir(m_rows: list, auto_confirm: bool) -> Optional
     return default_dir
 
 
-def cmd_evaluate(auto_confirm: bool = False):
+def cmd_evaluate(auto_confirm: bool = False) -> bool:
     """Compute Euclidean Divergence, Charts, YARA reports, and Consolidated Table."""
     render_header()
+
+    if not _preflight_environment(
+        stage_name="Stage 4 (evaluate)",
+        required_modules=[
+            ("numpy", "pip install numpy"),
+            ("pandas", "pip install pandas"),
+            ("matplotlib", "pip install matplotlib"),
+        ],
+    ):
+        return False
+
     from datetime import datetime
     from src.stage4_evaluator.distance import compute_distances
     from src.stage4_evaluator.yara_eval import evaluate_yara
@@ -5105,9 +5992,21 @@ def cmd_evaluate(auto_confirm: bool = False):
     metrics_csv = os.path.join(RESULTS_DIR, "metrics.csv")
     if not os.path.exists(metrics_csv):
         console.print(f"[bold red]✘ {metrics_csv} not found. Run Stage 3 (analyze) first![/]")
-        return
+        return False
 
     m_rows = _read_csv_rows(metrics_csv)
+    if not m_rows:
+        console.print(f"[bold red]✘ {metrics_csv} đang trống (0 dòng). Hãy chạy lại Stage 3 (analyze)![/]")
+        return False
+
+    has_nonzero_m1 = any(float(r.get("fixed_m1", 0) or 0) > 0 for r in m_rows)
+    if not has_nonzero_m1:
+        console.print("[bold yellow]⚠ Cảnh báo: Tất cả `fixed_m1` trong metrics.csv đều = 0 (có thể Stage 3 Radare2 bị lỗi).[/]")
+    if not os.path.exists(os.path.join(RESULTS_DIR, "syscall_traces.csv")):
+        console.print("[yellow]⚠ Thiếu syscall_traces.csv — cột Sys Cos trong báo cáo sẽ để '-'.[/]")
+    if not os.path.exists(os.path.join(RESULTS_DIR, "traditional_baselines.csv")):
+        console.print("[yellow]⚠ Thiếu traditional_baselines.csv — chưa có đối chứng DivRatio với baseline 1c.[/]")
+
     m_sources = sorted({r.get("source", "") for r in m_rows if r.get("source")})
     console.print(Panel(
         f"[bold cyan]Stage 4: Divergence Evaluation, Charts & Reporting[/]\n"
@@ -5121,12 +6020,12 @@ def cmd_evaluate(auto_confirm: bool = False):
 
     if not auto_confirm and not Confirm.ask("Execute divergence calculation and generate summary? ([dim]'n' to cancel[/])", default=True):
         console.print("[yellow]Evaluation cancelled.[/]")
-        return
+        return False
 
     date_res_dir = _resolve_evaluate_snapshot_dir(m_rows, auto_confirm=auto_confirm)
     if not date_res_dir:
         console.print("[yellow]Evaluation cancelled.[/]")
-        return
+        return False
 
     update_pipeline_state("4", "in_progress")
     archive_name = os.path.basename(date_res_dir)
@@ -5151,6 +6050,7 @@ def cmd_evaluate(auto_confirm: bool = False):
         aux_src = os.path.join(RESULTS_DIR, aux_name)
         if os.path.isfile(aux_src):
             shutil.copy2(aux_src, os.path.join(date_res_dir, aux_name))
+    n_var_archived = _archive_variants_to_snapshot(date_res_dir)
 
     snap_cfg = load_config()
     non_o_meta = (
@@ -5170,6 +6070,7 @@ def cmd_evaluate(auto_confirm: bool = False):
         "sources": sorted(non_o_meta["source"].dropna().astype(str).unique()) if (non_o_meta is not None and "source" in non_o_meta.columns) else [],
         "rows_total": int(len(merged_df)) if merged_df is not None else 0,
         "rows_non_orig": int(len(non_o_meta)) if non_o_meta is not None else 0,
+        "variants_archived": n_var_archived,
     }
     _save_json_dict(os.path.join(date_res_dir, "run_meta.json"), meta_payload)
     update_pipeline_state(
@@ -5227,6 +6128,71 @@ def cmd_evaluate(auto_confirm: bool = False):
     console.print(f"[bold yellow]➔ Master CSV:[/]       [cyan]{os.path.join(RESULTS_DIR, 'consolidated_evaluation.csv')}[/]")
     console.print(f"[bold yellow]➔ Archive Snapshot:[/] [cyan]{date_res_dir}[/]\n")
     _sync_github_repo(reason="stage 4 pipeline evaluation complete")
+    return True
+
+
+def _resolve_snapshot_selection(
+    snapshots: List[dict],
+    snapshot: Optional[str] = None,
+    interactive: bool = False,
+    action_label: str = "xem report",
+    default_choice: str = "0",
+) -> Tuple[bool, Optional[dict]]:
+    """Resolve current workspace vs Archive Snapshot selection; returns (cancelled, selected_snap)."""
+    if snapshot:
+        req = snapshot.strip()
+        if req.lower() in ("current", "root", "0"):
+            return False, None
+        if req.lower() == "latest":
+            if not snapshots:
+                console.print("[yellow]Chưa có Archive Snapshot nào trong results/.[/]")
+                return True, None
+            return False, snapshots[0]
+        if req.isdigit() and 1 <= int(req) <= len(snapshots):
+            return False, snapshots[int(req) - 1]
+        matches = [s for s in snapshots if s["archive"] == req]
+        if not matches:
+            console.print(f"[bold red]✘ Không tìm thấy snapshot '{req}'.[/]")
+            return True, None
+        return False, matches[0]
+
+    if interactive and snapshots:
+        cur_diag = _inspect_pipeline_progress()
+        s_tbl = Table(box=box.ROUNDED, title=f"[bold cyan]Chọn Phiên Bản Kết Quả Để {action_label}[/]")
+        s_tbl.add_column("STT", style="bold yellow", justify="center", width=5)
+        s_tbl.add_column("Phiên bản / Thư mục", style="bold white")
+        s_tbl.add_column("Models", style="cyan")
+        s_tbl.add_column("Methods", style="white")
+        s_tbl.add_column("Benchmarks", style="magenta")
+        s_tbl.add_column("Mẫu", justify="right", width=6)
+        s_tbl.add_column("Code .c", justify="right", width=8)
+        cur_state_lbl = (
+            "[green]COMPLETE[/]"
+            if cur_diag["resume_target"] == "complete"
+            else ("[dim]FRESH[/]" if cur_diag["resume_target"] == "fresh" else "[yellow]INCOMPLETE[/]")
+        )
+        s_tbl.add_row("0", f"Workspace hiện tại (results/) [{cur_state_lbl}]", "-", "-", "-", "-", str(cur_diag["n_var"]))
+        for idx, s in enumerate(snapshots, 1):
+            v_cnt = s.get("variants_count", 0)
+            s_tbl.add_row(
+                str(idx),
+                s["archive"],
+                ", ".join(s["models"]) or "-",
+                ", ".join(s["methods"]) or "-",
+                ", ".join(s["sources"]) or "-",
+                str(s["rows_non_orig"]),
+                str(v_cnt) if v_cnt > 0 else "-",
+            )
+        console.print(s_tbl)
+        raw_pick = Prompt.ask(
+            f"Chọn STT {action_label} ([dim]0 = Workspace hiện tại, 1..N = Archive Snapshot, q = Hủy[/])",
+            default=default_choice,
+        ).strip()
+        if raw_pick.lower() in ("q", "back", "cancel"):
+            return True, None
+        if raw_pick.isdigit() and 1 <= int(raw_pick) <= len(snapshots):
+            return False, snapshots[int(raw_pick) - 1]
+    return False, None
 
 
 def cmd_report(snapshot: Optional[str] = None, interactive: bool = False):
@@ -5237,58 +6203,15 @@ def cmd_report(snapshot: Optional[str] = None, interactive: bool = False):
 
     snapshots = _discover_report_snapshots()
     report_dir = RESULTS_DIR
-    selected_snap: Optional[dict] = None
-
-    if snapshot:
-        req = snapshot.strip()
-        if req.lower() in ("current", "root", "0"):
-            pass
-        elif req.lower() == "latest":
-            if not snapshots:
-                console.print("[yellow]Chưa có Archive Snapshot nào trong results/.[/]")
-                return
-            selected_snap = snapshots[0]
-        elif req.isdigit() and 1 <= int(req) <= len(snapshots):
-            selected_snap = snapshots[int(req) - 1]
-        else:
-            matches = [s for s in snapshots if s["archive"] == req]
-            if not matches:
-                console.print(f"[bold red]✘ Không tìm thấy snapshot '{req}'.[/]")
-                return
-            selected_snap = matches[0]
-    elif interactive and snapshots:
-        cur_diag = _inspect_pipeline_progress()
-        s_tbl = Table(box=box.ROUNDED, title="[bold cyan]Chọn Phiên Bản Kết Quả Để Xem Report[/]")
-        s_tbl.add_column("STT", style="bold yellow", justify="center", width=5)
-        s_tbl.add_column("Phiên bản / Thư mục", style="bold white")
-        s_tbl.add_column("Models", style="cyan")
-        s_tbl.add_column("Methods", style="white")
-        s_tbl.add_column("Benchmarks", style="magenta")
-        s_tbl.add_column("Mẫu", justify="right", width=6)
-        cur_state_lbl = (
-            "[green]COMPLETE[/]"
-            if cur_diag["resume_target"] == "complete"
-            else ("[dim]FRESH[/]" if cur_diag["resume_target"] == "fresh" else "[yellow]INCOMPLETE[/]")
-        )
-        s_tbl.add_row("0", f"Workspace hiện tại (results/) [{cur_state_lbl}]", "-", "-", "-", "-")
-        for idx, s in enumerate(snapshots, 1):
-            s_tbl.add_row(
-                str(idx),
-                s["archive"],
-                ", ".join(s["models"]) or "-",
-                ", ".join(s["methods"]) or "-",
-                ", ".join(s["sources"]) or "-",
-                str(s["rows_non_orig"]),
-            )
-        console.print(s_tbl)
-        raw_pick = Prompt.ask(
-            "Chọn STT xem report ([dim]0 = Workspace hiện tại, 1..N = Archive Snapshot, q = Hủy[/])",
-            default="0",
-        ).strip()
-        if raw_pick.lower() in ("q", "back", "cancel"):
-            return
-        if raw_pick.isdigit() and 1 <= int(raw_pick) <= len(snapshots):
-            selected_snap = snapshots[int(raw_pick) - 1]
+    cancelled, selected_snap = _resolve_snapshot_selection(
+        snapshots,
+        snapshot=snapshot,
+        interactive=interactive,
+        action_label="xem report",
+        default_choice="0",
+    )
+    if cancelled:
+        return
 
     is_snapshot = selected_snap is not None
     if selected_snap is not None:
@@ -6008,15 +6931,35 @@ def cmd_inspect(
     method: Optional[str] = None,
     gate: Optional[str] = None,
     interactive: bool = True,
+    snapshot: Optional[str] = None,
 ):
     """Inspect individual variant diff, Phase 2 gate checklist, Radare2/strace metrics, and YARA hits."""
     render_header()
+    snapshots = _discover_report_snapshots()
+    has_active = bool(get_all_variant_files() or os.path.exists(os.path.join(RESULTS_DIR, "consolidated_evaluation.csv")) or os.path.exists(os.path.join(RESULTS_DIR, "metrics.csv")))
+    cancelled, selected_snap = _resolve_snapshot_selection(
+        snapshots,
+        snapshot=snapshot,
+        interactive=interactive,
+        action_label="soi chi tiết (inspect)",
+        default_choice="0" if has_active else "1",
+    )
+    if cancelled:
+        return 0
+
+    target_results_dir = selected_snap["path"] if selected_snap is not None else RESULTS_DIR
+    if selected_snap is not None:
+        snap_var_dir = os.path.join(selected_snap["path"], "variants")
+        target_variants_dir = snap_var_dir if os.path.isdir(snap_var_dir) else os.path.join(selected_snap["path"], "_no_variants")
+    else:
+        target_variants_dir = VARIANTS_DIR
+
     from src.paper_guide import render_inspect_samples
     return render_inspect_samples(
         console,
         source_dir=SOURCE_DIR,
-        variants_dir=VARIANTS_DIR,
-        results_dir=RESULTS_DIR,
+        variants_dir=target_variants_dir,
+        results_dir=target_results_dir,
         query=sample,
         source_filter=source,
         method_filter=method,
@@ -6335,6 +7278,7 @@ def cmd_clean():
             "  [bold yellow]1[/] : [bold white]Xóa toàn bộ phiên hiện tại (Full Reset)[/] — dọn sạch binaries/ và results/ (tùy chọn variants/)\n"
             "  [bold yellow]2[/] : [bold white]Xóa chọn lọc theo nhóm (Selective Prune)[/] — lọc theo Ngày / Method-Model / Benchmark (có xem trước)\n"
             "  [bold yellow]3[/] : [bold white]Xem cây thư mục chi tiết (Full 5-Level Tree)[/] — xem từng file cụ thể\n"
+            "  [bold yellow]4[/] : [bold white]Quản lý & xóa Archive Snapshot cũ[/] — xóa riêng từng bản chụp trong results/<timestamp>/\n"
             "  [bold yellow]0[/] : [bold white]Quay lại menu chính[/]\n"
         )
         console.print(Panel(menu_text, title="[bold cyan]Quản Lý & Dọn Dẹp Output[/]", box=box.ROUNDED, border_style="cyan"))
@@ -6448,6 +7392,38 @@ def cmd_clean():
         elif choice == "3":
             render_output_tree()
 
+        elif choice == "4":
+            snaps = _discover_report_snapshots()
+            if not snaps:
+                console.print("[yellow]Không có Archive Snapshot nào trong results/ để xóa.[/]")
+                continue
+            s_tbl = Table(box=box.ROUNDED, title="[bold cyan]Danh Sách Archive Snapshot Trong results/[/]")
+            s_tbl.add_column("STT", style="bold yellow", justify="center", width=5)
+            s_tbl.add_column("Snapshot", style="bold white")
+            s_tbl.add_column("Models", style="cyan")
+            s_tbl.add_column("Methods", style="white")
+            s_tbl.add_column("Mẫu", justify="right", width=6)
+            s_tbl.add_column("Code .c", justify="right", width=8)
+            for idx, s in enumerate(snaps, 1):
+                v_cnt = s.get("variants_count", 0)
+                s_tbl.add_row(
+                    str(idx),
+                    s["archive"],
+                    ", ".join(s["models"]) or "-",
+                    ", ".join(s["methods"]) or "-",
+                    str(s.get("rows_non_orig", 0)),
+                    str(v_cnt) if v_cnt > 0 else "-",
+                )
+            console.print(s_tbl)
+            sel = Prompt.ask("Chọn STT Snapshot cần xóa ([dim]'0' để hủy[/])", default="0").strip()
+            if sel.isdigit() and 1 <= int(sel) <= len(snaps):
+                target_snap = snaps[int(sel) - 1]
+                if Confirm.ask(f"Xác nhận xóa vĩnh viễn snapshot [bold red]{target_snap['archive']}[/]?", default=False):
+                    shutil.rmtree(target_snap["path"], ignore_errors=True)
+                    console.print(f"[bold green]✔ Đã xóa snapshot {target_snap['archive']}.[/]")
+            else:
+                console.print("[dim]Đã hủy xóa snapshot.[/]")
+
 
 def cmd_interactive():
     """Launch interactive REPL session (Antigravity / Claude Code style)."""
@@ -6498,7 +7474,7 @@ def cmd_interactive():
         "  [bold yellow]10[/] hoặc [bold white]report[/]     : In báo cáo đánh giá tổng quát (+ Focus breakdown & chú thích)\n"
         "  [bold yellow]i[/]  hoặc [bold white]inspect[/]    : Soi chi tiết từng mẫu (Diff code .c, Gate C1..C5, R2, strace, YARA)\n"
         "  [bold yellow]11[/] hoặc [bold white]sync[/]       : Đồng bộ code/source/prompts/notebook lên GitHub (auto-sync chạy kèm sau 3a/3b/6/7/8)\n\n"
-        "[dim]TIỆN ÍCH:[/] [cyan]remote[/] (kiểm tra/pull Git)  |  [cyan]watch[/] (realtime 20s)  |  [cyan]deps[/] (cài gói)  |  [cyan]reload[/] (chạy lại CLI)  |  [cyan]clear[/]  |  [cyan]exit[/]"
+        "[dim]TIỆN ÍCH:[/] [cyan]models[/] (check/đổi model API)  |  [cyan]remote[/] (kiểm tra/pull Git)  |  [cyan]watch[/] (realtime 20s)  |  [cyan]deps[/] (cài gói)  |  [cyan]reload[/]  |  [cyan]clear[/]  |  [cyan]exit[/]"
     )
     console.print(Panel(
         menu_text,
@@ -6553,6 +7529,9 @@ def cmd_interactive():
                 elif base_cmd in ["1", "config", "auth", "setup"]:
                     cmd_config()
                     watcher.refresh_data_baseline()
+                elif base_cmd in ["models", "model", "check-model", "check_model"]:
+                    q_arg = " ".join(parts[1:]).strip() if len(parts) > 1 else None
+                    cmd_check_models(query=q_arg)
                 elif base_cmd in ["2", "status"]:
                     cmd_status()
                 elif base_cmd in ["f", "flow"]:
@@ -6598,11 +7577,10 @@ def cmd_interactive():
                     cmd_baselines(auto_confirm=True, target_files=shared_targets)
                     if not cmd_generate(from_run_all=True, preset_targets=shared_targets, skip_incomplete_guard=True):
                         watcher.refresh_data_baseline()
-                        console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả Kaggle để chạy tiếp Stage 2–4![/]")
+                        console.print("[yellow]Đã tạm dừng chuỗi Run-All tại Phase 1a. Dùng lệnh 'resume' (r) sau khi có kết quả hoặc sửa cấu hình để chạy tiếp![/]")
                         continue
-                    cmd_validate(auto_confirm=True)
-                    cmd_analyze(auto_confirm=True)
-                    cmd_evaluate(auto_confirm=True)
+                    if cmd_validate(auto_confirm=True) and cmd_analyze(auto_confirm=True):
+                        cmd_evaluate(auto_confirm=True)
                     watcher.refresh_data_baseline()
                     cmd_status()
                 elif base_cmd in ["8", "traditional", "trad"]:
@@ -6610,10 +7588,8 @@ def cmd_interactive():
                         continue
                     console.print("")
                     console.print(Rule("[bold cyan]Trọn Gói Baseline Truyền Thống (No-LLM Pipeline)[/]", align="left", style="cyan"))
-                    cmd_baselines(auto_confirm=True)
-                    cmd_validate(auto_confirm=True)
-                    cmd_analyze(auto_confirm=True)
-                    cmd_evaluate(auto_confirm=True)
+                    if cmd_baselines(auto_confirm=True) and cmd_validate(auto_confirm=True) and cmd_analyze(auto_confirm=True):
+                        cmd_evaluate(auto_confirm=True)
                     watcher.refresh_data_baseline()
                     cmd_status()
                 elif base_cmd in ["9", "0", "clean", "tree", "prune"]:
@@ -6695,6 +7671,10 @@ def main():
     # config
     subparsers.add_parser("config", help="Select model and engine (Kaggle GPU vs Commercial API)")
 
+    # models / check-model
+    mod_p = subparsers.add_parser("models", aliases=["check-model"], help="Verify configured API model or search provider model catalog")
+    mod_p.add_argument("--search", help="Keyword to search provider models (e.g. 'claude', 'qwen', 'free')")
+
     # generate
     subparsers.add_parser("generate", help="Launch LLM variant generation")
 
@@ -6761,6 +7741,8 @@ def main():
         cmd_auth(args.username, args.key)
     elif args.subcommand == "config":
         cmd_config()
+    elif args.subcommand in ["models", "check-model"]:
+        cmd_check_models(query=getattr(args, "search", None))
     elif args.subcommand == "generate":
         cmd_generate()
     elif args.subcommand == "resume":
@@ -6791,20 +7773,17 @@ def main():
     elif args.subcommand == "traditional":
         is_tty = (not args.batch and sys.stdin.isatty())
         if _guard_incomplete_run_before_start("Trọn Gói Traditional", interactive=is_tty) == "proceed":
-            cmd_baselines(auto_confirm=True)
-            cmd_validate(auto_confirm=True)
-            cmd_analyze(auto_confirm=True)
-            cmd_evaluate(auto_confirm=True)
-            cmd_report()
+            if cmd_baselines(auto_confirm=True) and cmd_validate(auto_confirm=True) and cmd_analyze(auto_confirm=True):
+                if cmd_evaluate(auto_confirm=True):
+                    cmd_report()
     elif args.subcommand == "run-all":
         is_tty = (not args.batch and sys.stdin.isatty())
         if _guard_incomplete_run_before_start("Chuỗi Run-All", interactive=is_tty) == "proceed":
             cmd_baselines(auto_confirm=True)
             if cmd_generate(from_run_all=True, skip_incomplete_guard=True):
-                cmd_validate(auto_confirm=True)
-                cmd_analyze(auto_confirm=True)
-                cmd_evaluate(auto_confirm=True)
-                cmd_report()
+                if cmd_validate(auto_confirm=True) and cmd_analyze(auto_confirm=True):
+                    if cmd_evaluate(auto_confirm=True):
+                        cmd_report()
 
     if not args.batch:
         cmd_interactive()

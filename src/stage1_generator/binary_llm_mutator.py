@@ -190,47 +190,22 @@ def _call_llm_raw(prompt: str, cfg: dict, base_url: str = "http://localhost:1143
     temperature = 0.4
 
     if engine == "commercial_api":
+        from .llm_client import _call_commercial_chat
         provider = cfg.get("api_provider", "openrouter").lower()
         api_key = cfg.get("api_key", "")
         if not api_key:
             raise ValueError(f"Missing api_key for {provider}")
-        if provider == "openrouter":
-            r = requests.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": temperature},
-                timeout=120,
-            )
-            r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"]
-        if provider == "openai":
-            r = requests.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": temperature},
-                timeout=120,
-            )
-            r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"]
-        if provider == "anthropic":
-            r = requests.post(
-                "https://api.anthropic.com/v1/messages",
-                headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-                json={"model": model, "max_tokens": 2048, "temperature": temperature, "messages": [{"role": "user", "content": prompt}]},
-                timeout=120,
-            )
-            r.raise_for_status()
-            return r.json()["content"][0]["text"]
-        if provider == "gemini":
-            r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}",
-                headers={"Content-Type": "application/json"},
-                json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": temperature}},
-                timeout=120,
-            )
-            r.raise_for_status()
-            return r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        raise ValueError(f"Unsupported provider: {provider}")
+        max_tok = 2048 if provider == "anthropic" else None
+        text, _ = _call_commercial_chat(
+            provider=provider,
+            model=model,
+            api_key=api_key,
+            user_prompt=prompt,
+            temperature=temperature,
+            max_tokens=max_tok,
+            timeout=120,
+        )
+        return text
 
     # Default: Ollama (local WSL/Windows)
     r = requests.post(
@@ -304,68 +279,74 @@ def mutate_binary_with_llm(
     }
 
     target_funcs = list(funcs.items())[:max_functions]
-    with open(out_binary, "r+b") as bf:
-        for fname, finfo in target_funcs:
-            stats["functions_scanned"] += 1
-            prompt = _build_asm_prompt(fname, finfo["instructions"])
-            raw_resp = _call_llm_raw(prompt, cfg, base_url=ollama_url)
-            proposals = _parse_patch_json(raw_resp)
-            stats["patches_proposed"] += len(proposals)
+    for fname, finfo in target_funcs:
+        stats["functions_scanned"] += 1
+        prompt = _build_asm_prompt(fname, finfo["instructions"])
+        raw_resp = _call_llm_raw(prompt, cfg, base_url=ollama_url)
+        proposals = _parse_patch_json(raw_resp)
+        stats["patches_proposed"] += len(proposals)
 
-            for p in proposals:
-                try:
-                    addr = int(str(p["addr"]).strip(), 16)
-                except Exception:
-                    stats["rejected_asm_or_unsafe"] += 1
-                    continue
+        for p in proposals:
+            try:
+                addr = int(str(p["addr"]).strip(), 16)
+            except Exception:
+                stats["rejected_asm_or_unsafe"] += 1
+                continue
 
-                orig_insn = insn_by_addr.get(addr)
-                if not orig_insn:
-                    stats["rejected_asm_or_unsafe"] += 1
-                    continue
+            orig_insn = insn_by_addr.get(addr)
+            if not orig_insn:
+                stats["rejected_asm_or_unsafe"] += 1
+                continue
 
-                new_asm = str(p["new"]).strip()
-                if "rip" in orig_insn["asm"].lower() or orig_insn["asm"].lower().startswith(("j", "call", "ret", "endbr")):
-                    stats["rejected_asm_or_unsafe"] += 1
-                    continue
+            new_asm = str(p["new"]).strip()
+            if "rip" in orig_insn["asm"].lower() or orig_insn["asm"].lower().startswith(("j", "call", "ret", "endbr")):
+                stats["rejected_asm_or_unsafe"] += 1
+                continue
 
-                try:
-                    new_bytes = assemble_x86_64(new_asm, addr, ks_python=ks_python)
-                except Exception as e:
-                    stats["rejected_asm_or_unsafe"] += 1
-                    stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": f"asm_error:{e}"})
-                    continue
+            try:
+                new_bytes = assemble_x86_64(new_asm, addr, ks_python=ks_python)
+            except Exception as e:
+                stats["rejected_asm_or_unsafe"] += 1
+                stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": f"asm_error:{e}"})
+                continue
 
-                old_size = orig_insn["size"]
-                if len(new_bytes) > old_size:
-                    stats["rejected_size"] += 1
-                    stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": "rejected_size"})
-                    continue
+            old_size = orig_insn["size"]
+            if len(new_bytes) > old_size:
+                stats["rejected_size"] += 1
+                stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": "rejected_size"})
+                continue
 
-                foff = vma_to_file_offset(sections, addr)
-                if foff < 0:
-                    stats["rejected_asm_or_unsafe"] += 1
-                    continue
+            foff = vma_to_file_offset(sections, addr)
+            if foff < 0:
+                stats["rejected_asm_or_unsafe"] += 1
+                continue
 
+            # Close write handle before executing out_binary to avoid ETXTBSY ("Text file busy") on Linux/WSL.
+            with open(out_binary, "r+b") as bf:
                 bf.seek(foff)
                 orig_bytes = bf.read(old_size)
                 padded = new_bytes + (b"\x90" * (old_size - len(new_bytes)))
+                if padded == orig_bytes:
+                    stats["rejected_asm_or_unsafe"] += 1
+                    stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": "rejected_noop"})
+                    continue
                 bf.seek(foff)
                 bf.write(padded)
                 bf.flush()
                 os.fsync(bf.fileno())
 
-                t_res = test_binary(out_binary, test_json, original_binary)
-                if t_res.get("status") == "pass":
-                    stats["patches_applied"] += 1
-                    stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": "applied"})
-                else:
+            t_res = test_binary(out_binary, test_json, original_binary)
+            if t_res.get("status") == "pass":
+                stats["patches_applied"] += 1
+                stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": "applied"})
+            else:
+                with open(out_binary, "r+b") as bf:
                     bf.seek(foff)
                     bf.write(orig_bytes)
                     bf.flush()
                     os.fsync(bf.fileno())
-                    stats["rolled_back_semantic_fail"] += 1
-                    stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": f"rollback:{t_res.get('status')}"})
+                stats["rolled_back_semantic_fail"] += 1
+                stats["patch_events"].append({"addr": hex(addr), "old": orig_insn["asm"], "new": new_asm, "outcome": f"rollback:{t_res.get('status')}"})
 
     stats["duration_seconds"] = round(time.time() - t0, 2)
     stats["success"] = stats["patches_applied"] > 0

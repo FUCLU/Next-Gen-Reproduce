@@ -90,18 +90,16 @@ def main():
     elif args.step == "sync":
         cmd_sync()
     elif args.step == "traditional":
-        cmd_baselines(auto_confirm=True, target_mode=args.targets)
-        cmd_validate(auto_confirm=True)
-        cmd_analyze(auto_confirm=True)
-        cmd_evaluate(auto_confirm=True)
-        cmd_report()
+        if cmd_baselines(auto_confirm=True, target_mode=args.targets):
+            if cmd_validate(auto_confirm=True) and cmd_analyze(auto_confirm=True):
+                if cmd_evaluate(auto_confirm=True):
+                    cmd_report()
     elif args.step == "all":
         cmd_baselines(auto_confirm=True, target_mode=args.targets)
-        cmd_generate()
-        cmd_validate(auto_confirm=True)
-        cmd_analyze(auto_confirm=True)
-        cmd_evaluate(auto_confirm=True)
-        cmd_report()
+        if cmd_generate():
+            if cmd_validate(auto_confirm=True) and cmd_analyze(auto_confirm=True):
+                if cmd_evaluate(auto_confirm=True):
+                    cmd_report()
 
     if not args.batch:
         try:
